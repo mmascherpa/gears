@@ -322,4 +322,71 @@ describe('useFileSizeValidation', () => {
       expect(showFileSizeWarning.value).toBe(true);
     });
   });
+
+  describe('handleFilesSelection', () => {
+    const sized = (name, size) => {
+      const file = new File(['x'], name);
+      Object.defineProperty(file, 'size', { value: size });
+      return file;
+    };
+
+    it('accepts files within the limit and summarises them in the hint', () => {
+      const { handleFilesSelection, fileSizeHint, fileSizeError, isFileSizeValid } = useFileSizeValidation();
+      const files = [sized('a', 1024), sized('b', 1024)];
+
+      const result = handleFilesSelection(files);
+
+      expect(result.validFiles).toEqual(files);
+      expect(result.rejectedFiles).toEqual([]);
+      expect(fileSizeHint.value).toBe('2 files: 2 KB');
+      expect(fileSizeError.value).toBe('');
+      expect(isFileSizeValid.value).toBe(true);
+    });
+
+    it('rejects files over the limit, names them, and keeps the rest', () => {
+      const { handleFilesSelection, fileSizeHint, fileSizeError, isFileSizeValid } = useFileSizeValidation();
+      const small = sized('small.txt', 3);
+      const big = sized('big.iso', FILE_SIZE_LIMITS.MAX_SIZE + 1);
+
+      const result = handleFilesSelection([big, small]);
+
+      expect(result.validFiles).toEqual([small]);
+      expect(result.rejectedFiles).toEqual([big]);
+      expect(fileSizeHint.value).toBe('1 file: 3 Bytes');
+      expect(fileSizeError.value).toBe('big.iso (200 MB) was not added: the maximum file size is 200 MB.');
+      expect(isFileSizeValid.value).toBe(true);
+    });
+
+    it('is invalid when every file is too large', () => {
+      const { handleFilesSelection, fileSizeError, isFileSizeValid } = useFileSizeValidation();
+      const tooBig = FILE_SIZE_LIMITS.MAX_SIZE + 1;
+
+      const result = handleFilesSelection([sized('a', tooBig), sized('b', tooBig)]);
+
+      expect(result.validFiles).toEqual([]);
+      expect(fileSizeError.value).toContain('were not added');
+      expect(isFileSizeValid.value).toBe(false);
+    });
+
+    it('warns about large files', () => {
+      const { handleFilesSelection, showFileSizeWarning, fileSizeWarningMessage } = useFileSizeValidation();
+      const large = FILE_SIZE_LIMITS.WARNING_THRESHOLD + 1;
+
+      expect(handleFilesSelection([sized('a', large)]).hasWarning).toBe(true);
+      expect(showFileSizeWarning.value).toBe(true);
+      expect(fileSizeWarningMessage.value).toContain('Large file detected');
+
+      handleFilesSelection([sized('a', large), sized('b', large)]);
+      expect(fileSizeWarningMessage.value).toBe('2 large files selected. Processing may take longer than usual.');
+    });
+
+    it('resets state for an empty selection', () => {
+      const { handleFilesSelection, fileSizeHint, isFileSizeValid } = useFileSizeValidation();
+      handleFilesSelection([sized('a', 1)]);
+
+      expect(handleFilesSelection([])).toEqual({ validFiles: [], rejectedFiles: [], hasWarning: false });
+      expect(fileSizeHint.value).toBe('');
+      expect(isFileSizeValid.value).toBe(true);
+    });
+  });
 });

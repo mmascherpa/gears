@@ -238,6 +238,12 @@ theme.global.name.value = getSavedTheme();
                     title="Hex Viewer"
                     value="hex-viewer">
                 </v-list-item>
+                <v-list-item
+                    to="/file-hash"
+                    prepend-icon="mdi-pound"
+                    title="File Hash"
+                    value="file-hash">
+                </v-list-item>
 
                 <v-divider class="my-2"></v-divider>
 

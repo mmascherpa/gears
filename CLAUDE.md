@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Slurm Tools** - Privacy-focused Progressive Web Application for browser-based cryptography and utilities (Base64 encoding/decoding, QR code generation, AES/Age/OpenPGP file encryption/decryption, metadata editing). 100% client-side with full offline functionality.
+**Slurm Tools** - Privacy-focused Progressive Web Application for browser-based cryptography and utilities (Base64 encoding/decoding, QR code generation, AES/Age/OpenPGP file encryption/decryption, metadata editing, file hashing and checksum verification). 100% client-side with full offline functionality.
 
 **Stack**: Vue 3, Vuetify, Vite
 **Encryption**: Supports AES-256 (via jsAesCrypt/WebCrypto), Age encryption (via rage-wasm), and OpenPGP password-based encryption (via OpenPGP.js)
@@ -40,6 +40,7 @@ npm run generate-icons     # Generate PNG icons from SVG
 - **Classic Web Worker** (`public/worker.js`) - jsAesCrypt encryption/decryption (locally vendored libraries)
 - **ES Module Web Worker** (`src/workers/cryptoWorker.js`) - WebCrypto/Age/OpenPGP encryption (Vite-bundled with rage-wasm and OpenPGP.js)
 - **Service Worker** (`public/sw.js`) - Offline caching with cache-first strategy
+- **Hash Worker** (`src/workers/hashWorker.js`) - File Hash tool; reads files in 4 MB chunks and feeds incremental hash-wasm hashers (`src/utils/hashing.js`), driven by `useHashWorker`. Adds a `["PROGRESS", fileIndex, loaded, total]` message that Encrypt/Decrypt can adopt for progress bars
 
 **Note**: The application uses two different worker types because:
 - jsAesCrypt requires classic worker with `importScripts()` for its non-module libraries
@@ -104,7 +105,13 @@ import { parseCSV } from '@/utils/csvParser';
 import { calculatePasswordStrength } from '@/utils/passwordStrength';
 import { generateQrCode } from '@/utils/qrCodeGenerator';
 import { formatWiFi, formatVCard } from '@/utils/qrDataFormatters';
+import { hashText, parseChecksumList, formatChecksumList } from '@/utils/hashing';
 ```
+
+### Reusable UI pieces
+- `CopyButton` - icon button + tooltip that copies a value (emits `copied`/`error` for the snackbar)
+- `HashResultList` - algorithm label, monospace digest, match/mismatch mark, copy button per row
+- `FileUpload` with `multiple` - v-model becomes an array; files over the size limit are left out and named in the error
 
 ### Error Handling
 ```javascript
@@ -127,14 +134,14 @@ try {
 
 Phases 1-5 complete. Phases 6-10 in progress (UX features, new tools, DevOps, UX polish, privacy tools).
 
-- **Tests**: 1,395 unit tests (Vitest, all passing); 130 E2E tests (Playwright; all pass, none skipped). E2E is blocking in CI: deploys wait for it
-- **Coverage floor**: CI runs `npm run test:coverage`, which fails below the thresholds in `vitest.config.js` (measured over all of `src/`: ~36% lines, since views are mostly E2E-covered). Raise the thresholds as coverage improves; never lower them to make a change pass
-- **Interop**: files from the real `age`, `gpg` and pyAesCrypt (AES Crypt v2) decrypt in-app (unit fixtures, every PR), and app output decrypts with those tools (`tests/e2e/cli-interop.spec.js`; CI installs the tools and fails if one is missing)
+- **Tests**: 1,479 unit tests (Vitest, all passing); 160 E2E tests (Playwright; all pass in CI, none skipped). E2E is blocking in CI: deploys wait for it
+- **Coverage floor**: CI runs `npm run test:coverage`, which fails below the thresholds in `vitest.config.js` (measured over all of `src/`: ~38% lines, since views are mostly E2E-covered). Raise the thresholds as coverage improves; never lower them to make a change pass
+- **Interop**: files from the real `age`, `gpg` and pyAesCrypt (AES Crypt v2) decrypt in-app (unit fixtures, every PR), and app output decrypts with those tools (`tests/e2e/cli-interop.spec.js`; CI installs the tools and fails if one is missing). File Hash checksum lists pass `md5sum`/`sha1sum`/`sha256sum`/`sha512sum --check`, and those tools' output (GNU and `--tag`) verifies in-app
 - **E2E guard**: `npm run test:e2e:guard` (runs in CI) rejects tests that cannot fail: `if (isVisible)` branches, swallowed errors, fixed sleeps, unconditional skips. Use web-first assertions (`await expect(locator)...`)
-- **Next**: dependency hygiene (Dependabot + `npm audit` in CI), clickjacking defence, then the File Hash tool
+- **Next**: dependency hygiene (Dependabot + `npm audit` in CI; File Hash added `hash-wasm`, pinned), clickjacking defence, then Drag & Drop upload
 
 See [roadmap.md](.claude/roadmap.md) for detailed progress and next steps.
 
 ---
 
-**Last Updated**: 2026-11-29 (coverage floor in CI; vault persistent storage and backup reminder)
+**Last Updated**: 2026-11-29 (File Hash tool; coverage floor raised)

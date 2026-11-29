@@ -254,6 +254,22 @@
                                     </p>
                                 </v-expansion-panel-text>
                             </v-expansion-panel>
+
+                            <v-expansion-panel>
+                                <v-expansion-panel-title>
+                                    <span class="font-weight-medium">Verifying Downloads</span>
+                                </v-expansion-panel-title>
+                                <v-expansion-panel-text>
+                                    <p class="text-body-2 mb-2">
+                                        Use <strong>File Hash</strong> to check that a file is exactly the one its publisher released. Paste the
+                                        published SHA-256 (or open its SHA256SUMS file) and the tool tells you whether the file matches.
+                                    </p>
+                                    <p class="text-body-2 text-medium-emphasis">
+                                        <strong>Example:</strong> Hash a file before encrypting it and again after decrypting it, to confirm the
+                                        round trip changed nothing.
+                                    </p>
+                                </v-expansion-panel-text>
+                            </v-expansion-panel>
                         </v-expansion-panels>
                     </v-card-text>
                 </v-card>

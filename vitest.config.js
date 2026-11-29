@@ -23,16 +23,16 @@ export default defineConfig({
       // Measure all source files, not only those some test imports: otherwise
       // a new file with no tests does not lower the percentage at all
       include: ['src/**/*.{js,vue}'],
-      // Floor at the measured level (2026-11-29: 36.3% statements, 29.4%
-      // branches, 22.0% functions, 36.6% lines). Views are mostly covered by
+      // Floor at the measured level (2026-11-29, after File Hash: 37.6%
+      // statements, 30.2% branches, 23.9% functions, 37.9% lines). Views are mostly covered by
       // the Playwright suite, not here. Raise these as coverage improves;
       // never lower them to make a change pass. `npm run test:coverage` fails
       // below the floor, and CI runs it.
       thresholds: {
-        statements: 36,
-        branches: 29,
-        functions: 22,
-        lines: 36,
+        statements: 37,
+        branches: 30,
+        functions: 23,
+        lines: 37,
       },
       exclude: [
         'node_modules/',

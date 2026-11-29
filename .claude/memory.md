@@ -188,7 +188,7 @@ npm run test:ui       # Visual test UI
 npm run test:coverage # Coverage report
 ```
 
-**Test Coverage** (2026-11-29): 1,395 passing unit tests in 44 files (~36% line coverage over all of `src/`, enforced by thresholds in `vitest.config.js`; raise them, never lower them); 130 E2E tests, all passing. The per-category counts below are from 2025-11 and are kept for history
+**Test Coverage** (2026-11-29): 1,479 passing unit tests in 50 files (~38% line coverage over all of `src/`, enforced by thresholds in `vitest.config.js`; raise them, never lower them); 160 E2E tests, all passing in CI. The per-category counts below are from 2025-11 and are kept for history
 - ✅ Utility tests (63): csvParser, fileDownload, passwordGenerator, passwordStrength, fileSizeValidator
 - ✅ Composable tests (31): useAESWorker with Worker mocking, useClipboard, useDebounce, useFileSizeValidation, useSnackbar
 - ✅ Component tests (266): PasswordInput, PasswordStrengthIndicator, FileUploadWithValidation, ToolPageHeader, TextInputWithActions, SharedSnackbar
@@ -357,4 +357,4 @@ const { preferences, resetPreferences } = usePreferences('password-generator', {
 
 ---
 
-**Last Updated**: 2026-11-29 (Test counts and coverage refreshed)
+**Last Updated**: 2026-11-29 (Test counts and coverage refreshed after File Hash)
