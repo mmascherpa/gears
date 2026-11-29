@@ -144,6 +144,7 @@ src/
 - **utils/passwordStrength.js** (294 lines) - Entropy-based password strength calculation with actionable suggestions
 - **utils/passwordGenerator.js** (127 lines) - Cryptographically secure random password generation
 - **utils/passphraseGenerator.js** (216 lines) - Diceware passphrase generation with EFF word list
+- **utils/storagePersistence.js** (55 lines) - `navigator.storage.persist()` wrapper; the Password Manager requests persistent storage so the browser does not evict the vault
 
 ### Public Directory (`/public/`)
 ```

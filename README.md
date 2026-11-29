@@ -99,8 +99,8 @@ public/
 └── manifest.json          # PWA manifest
 
 tests/
-├── unit/                  # Unit tests (1,337 tests, ~76% line coverage)
-└── e2e/                   # E2E tests (47 tests, 5 suites)
+├── unit/                  # Unit tests (1,395 tests)
+└── e2e/                   # E2E tests (130 tests, 12 suites)
 ```
 
 ### Key Components
@@ -147,13 +147,13 @@ npm run preview           # Spot-check the production build at localhost:4173
 
 ### Unit Tests (Vitest)
 
-1,337 tests in 40 files covering:
+1,395 tests in 44 files covering:
 - Utilities (CSV parsing, file download, password/passphrase generation, metadata, hex formatting, TOTP, vault storage/import/export)
 - Crypto providers (WebCrypto, jsAesCrypt, Age, OpenPGP)
 - Composables (Web Worker integration, password session, vault, preferences)
 - Components (password input, strength indicator, file upload, vault dialogs)
 
-**Coverage**: ~76% lines, ~66% branches (measured 2026-11-29)
+**Coverage**: ~36% lines, ~29% branches over all of `src/` (measured 2026-11-29; views are mostly covered by the E2E suite). CI fails below the thresholds in `vitest.config.js`
 
 **Run**:
 ```bash
@@ -259,7 +259,7 @@ See [.claude/CODING-STANDARDS.md](.claude/CODING-STANDARDS.md)
 ### Testing Requirements
 - New features must include unit tests
 - Critical user flows (encryption, offline, file handling) must have E2E tests
-- Coverage must not drop below the current level (~76% lines); target is to ratchet back toward 95%
+- Coverage must not drop below the thresholds in `vitest.config.js` (CI enforces this); raise them as tests are added
 - Run `npm run test:e2e` before deploying
 
 ### Pre-Deployment Requirements
@@ -272,8 +272,8 @@ See [.claude/CODING-STANDARDS.md](.claude/CODING-STANDARDS.md)
 ## Project Status
 
 - **Phase**: 1-5 complete; 6-10 in progress (see roadmap)
-- **Code Coverage**: ~76% lines
-- **Test Count**: 1,449 (1,337 unit + 112 E2E; E2E gates deploys)
+- **Code Coverage**: ~36% lines over all of `src/` (enforced floor)
+- **Test Count**: 1,525 (1,395 unit + 130 E2E; E2E gates deploys)
 - **Production Ready**: Yes ✅
 
 See [.claude/roadmap.md](.claude/roadmap.md) for detailed feature planning and progress.

@@ -811,4 +811,155 @@ describe('usePasswordVault', () => {
       expect(error.value).toBeNull();
     });
   });
+  describe('storage persistence', () => {
+    let originalDescriptor;
+    let persist;
+    let persisted;
+
+    beforeEach(() => {
+      originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'storage');
+      persisted = vi.fn().mockResolvedValue(false);
+      persist = vi.fn().mockResolvedValue(true);
+      Object.defineProperty(navigator, 'storage', {
+        configurable: true,
+        value: { persisted, persist }
+      });
+    });
+
+    afterEach(() => {
+      if (originalDescriptor) {
+        Object.defineProperty(navigator, 'storage', originalDescriptor);
+      } else {
+        delete navigator.storage;
+      }
+    });
+
+    it('reports the current state without requesting on load', async () => {
+      const { storagePersistence } = usePasswordVault();
+      await vi.waitFor(() => expect(storagePersistence.value).toBe('not-persisted'));
+      expect(persist).not.toHaveBeenCalled();
+    });
+
+    it('requests persistent storage when a vault is created', async () => {
+      const { createVault, storagePersistence } = usePasswordVault();
+
+      await createVault('masterpassword123');
+
+      await vi.waitFor(() => expect(storagePersistence.value).toBe('persisted'));
+      expect(persist).toHaveBeenCalledTimes(1);
+    });
+
+    it('requests persistent storage when a vault is unlocked', async () => {
+      localStorage.setItem('slurm-password-vault', btoa('mock-encrypted-vault'));
+      const { unlockVault, storagePersistence } = usePasswordVault();
+
+      await unlockVault('correctpassword');
+
+      await vi.waitFor(() => expect(storagePersistence.value).toBe('persisted'));
+      expect(persist).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not request persistent storage when unlock fails', async () => {
+      const { unlockVault } = usePasswordVault();
+
+      expect(await unlockVault('anything')).toBe(false); // no vault stored
+      await new Promise(resolve => setTimeout(resolve, 10));
+
+      expect(persist).not.toHaveBeenCalled();
+    });
+
+    it('records a denial as not-persisted', async () => {
+      persist.mockResolvedValue(false);
+      const { createVault, storagePersistence } = usePasswordVault();
+
+      await createVault('masterpassword123');
+
+      await vi.waitFor(() => expect(persist).toHaveBeenCalled());
+      expect(storagePersistence.value).toBe('not-persisted');
+    });
+  });
+
+  describe('backup tracking', () => {
+    async function unlockedVault() {
+      localStorage.setItem('slurm-password-vault', btoa('mock-encrypted-vault'));
+      const api = usePasswordVault();
+      expect(await api.unlockVault('correctpassword')).toBe(true);
+      return api;
+    }
+
+    it('reports no backup and no unbacked changes for an empty vault', async () => {
+      const { lastBackupAt, hasUnbackedChanges } = await unlockedVault();
+
+      expect(lastBackupAt.value).toBeNull();
+      expect(hasUnbackedChanges.value).toBe(false);
+    });
+
+    it('flags a never-exported vault that has entries', async () => {
+      const { addEntry, hasUnbackedChanges } = await unlockedVault();
+
+      await addEntry({ name: 'Site', password: 'pw' });
+
+      expect(hasUnbackedChanges.value).toBe(true);
+    });
+
+    it('clears the flag after recordBackup and stores the time in the encrypted vault', async () => {
+      const { addEntry, recordBackup, lastBackupAt, hasUnbackedChanges, vault } = await unlockedVault();
+      await addEntry({ name: 'Site', password: 'pw' });
+      const modifiedBefore = vault.value.metadata.lastModifiedAt;
+
+      expect(await recordBackup()).toBe(true);
+
+      expect(lastBackupAt.value).not.toBeNull();
+      expect(hasUnbackedChanges.value).toBe(false);
+      // Bookkeeping save must not count as an entry change
+      expect(vault.value.metadata.lastModifiedAt).toBe(modifiedBefore);
+
+      const encryptCalls = mockWorker.postMessage.mock.calls.filter(([msg]) => msg[0] === 'ENCRYPT');
+      const savedJson = JSON.parse(await encryptCalls.at(-1)[0][1].text());
+      expect(savedJson.metadata.lastExportedAt).toBe(lastBackupAt.value);
+    });
+
+    it('flags changes made after the last backup', async () => {
+      const { addEntry, recordBackup, hasUnbackedChanges } = await unlockedVault();
+      await addEntry({ name: 'Site', password: 'pw' });
+      await recordBackup();
+
+      await new Promise(resolve => setTimeout(resolve, 5)); // ensure a later timestamp
+      await addEntry({ name: 'Another', password: 'pw2' });
+
+      expect(hasUnbackedChanges.value).toBe(true);
+    });
+
+    it('does not treat a master password change as an unbacked change', async () => {
+      const { addEntry, recordBackup, changeMasterPassword, hasUnbackedChanges } = await unlockedVault();
+      await addEntry({ name: 'Site', password: 'pw' });
+      await recordBackup();
+
+      await new Promise(resolve => setTimeout(resolve, 5));
+      expect(await changeMasterPassword('correctpassword', 'newpassword')).toBe(true);
+
+      expect(hasUnbackedChanges.value).toBe(false);
+    });
+
+    it('fails and keeps state unchanged when the vault is locked', async () => {
+      const { recordBackup, error, lastBackupAt } = usePasswordVault();
+
+      expect(await recordBackup()).toBe(false);
+      expect(error.value).toBe('Vault not unlocked');
+      expect(lastBackupAt.value).toBeNull();
+    });
+
+    it('rolls back the backup time when saving fails', async () => {
+      const { addEntry, recordBackup, lastBackupAt, hasUnbackedChanges } = await unlockedVault();
+      await addEntry({ name: 'Site', password: 'pw' });
+
+      mockWorker.postMessage.mockImplementation(function () {
+        setTimeout(() => this.onmessage({ data: ['ERROR', 'Encryption failed', 'ENCRYPT'] }), 0);
+      });
+
+      expect(await recordBackup()).toBe(false);
+      expect(lastBackupAt.value).toBeNull();
+      expect(hasUnbackedChanges.value).toBe(true);
+    });
+  });
 });

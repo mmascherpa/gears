@@ -153,11 +153,60 @@
         </v-card-text>
       </v-card>
 
+      <!-- Backup reminder: entries that no export contains -->
+      <v-alert
+        v-if="hasUnbackedChanges && !backupReminderDismissed"
+        type="warning"
+        variant="tonal"
+        class="mb-4"
+        data-testid="backup-reminder"
+      >
+        <div class="mb-2">
+          <template v-if="lastBackupAt">
+            Entries changed since your last backup ({{ formatBackupDate(lastBackupAt) }}).
+          </template>
+          <template v-else>
+            This vault has never been backed up.
+          </template>
+          It exists only in this browser: clearing site data{{ storagePersistence === 'persisted' ? '' : ', or the browser freeing up space,' }}
+          deletes it for good.
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <v-btn
+            color="warning"
+            variant="flat"
+            size="small"
+            @click="exportVault('json-encrypted')"
+          >
+            <v-icon icon="mdi-download-lock" class="mr-1"></v-icon>
+            Export Encrypted Backup
+          </v-btn>
+          <v-btn variant="text" size="small" @click="backupReminderDismissed = true">
+            Later
+          </v-btn>
+        </div>
+      </v-alert>
+
       <!-- Entry Count -->
       <div class="d-flex align-center justify-space-between mb-3">
         <span class="text-body-2 text-medium-emphasis">
           {{ filteredEntries.length }} {{ filteredEntries.length === 1 ? 'entry' : 'entries' }}
           <span v-if="searchQuery">(filtered)</span>
+          <span class="mx-1">&middot;</span>
+          <span data-testid="backup-status">
+            Last backup: {{ lastBackupAt ? formatBackupDate(lastBackupAt) : 'never' }}
+          </span>
+          <template v-if="storagePersistence === 'persisted' || storagePersistence === 'not-persisted'">
+            <span class="mx-1">&middot;</span>
+            <span
+              data-testid="storage-status"
+              :title="storagePersistence === 'persisted'
+                ? 'The browser has agreed not to delete this vault to free up space. Clearing site data still deletes it.'
+                : 'The browser may delete this vault when it needs space. Keep an exported backup.'"
+            >
+              Storage: {{ storagePersistence === 'persisted' ? 'persistent' : 'may be cleared by the browser' }}
+            </span>
+          </template>
         </span>
 
         <v-chip
@@ -338,6 +387,10 @@ const {
   getAutoLockMinutes,
   getMasterPassword,
   deleteVault,
+  recordBackup,
+  storagePersistence,
+  lastBackupAt,
+  hasUnbackedChanges,
   ready: vaultReady
 } = usePasswordVault();
 
@@ -366,6 +419,8 @@ const editingEntry = ref(null);
 const exportPassword = ref('');
 const showExportPassword = ref(false);
 const pendingExportFormat = ref(null);
+// "Later" on the backup reminder; shown again after the next unlock
+const backupReminderDismissed = ref(false);
 
 // WebAuthn (biometric) unlock state
 const hasWebAuthnCredential = webAuthn.hasCredential;
@@ -430,6 +485,17 @@ function stopAutoLockDisplay() {
   autoLockRemaining.value = null;
 }
 
+/**
+ * Formats a backup timestamp for display
+ * @param {string} iso - ISO timestamp
+ * @returns {string} e.g. "29 Nov 2026, 20:15" (locale-dependent)
+ */
+function formatBackupDate(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'unknown';
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 // Computed
 const filteredEntries = computed(() => {
   if (!searchQuery.value) {
@@ -443,6 +509,7 @@ watch(isLocked, (locked) => {
   if (locked) {
     autoLock.stop();
     stopAutoLockDisplay();
+    backupReminderDismissed.value = false;
   } else {
     autoLock.start();
     startAutoLockDisplay();
@@ -652,6 +719,7 @@ async function performExport(format, password = null) {
       filename += '.age';
       downloadFile(encrypted, filename);
       showSnackbar(`Exported ${entries.length} entries (encrypted)`, 'success');
+      await recordBackup();
     } catch (err) {
       console.error('Export encryption failed:', err);
       showSnackbar('Failed to encrypt export', 'error');
@@ -662,6 +730,7 @@ async function performExport(format, password = null) {
     const data = new Uint8Array(await blob.arrayBuffer());
     downloadFile(data, filename);
     showSnackbar(`Exported ${entries.length} entries`, 'success');
+    await recordBackup();
   }
 }
 
