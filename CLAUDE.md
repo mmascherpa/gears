@@ -134,7 +134,7 @@ try {
 
 Phases 1-5 complete. Phases 6-10 in progress (UX features, new tools, DevOps, UX polish, privacy tools).
 
-- **Tests**: 1,479 unit tests (Vitest, all passing); 160 E2E tests (Playwright; all pass in CI, none skipped). E2E is blocking in CI: deploys wait for it
+- **Tests**: 1,488 unit tests (Vitest, all passing); 160 E2E tests (Playwright; all pass in CI, none skipped). E2E is blocking in CI: deploys wait for it
 - **Coverage floor**: CI runs `npm run test:coverage`, which fails below the thresholds in `vitest.config.js` (measured over all of `src/`: ~38% lines, since views are mostly E2E-covered). Raise the thresholds as coverage improves; never lower them to make a change pass
 - **Interop**: files from the real `age`, `gpg` and pyAesCrypt (AES Crypt v2) decrypt in-app (unit fixtures, every PR), and app output decrypts with those tools (`tests/e2e/cli-interop.spec.js`; CI installs the tools and fails if one is missing). File Hash checksum lists pass `md5sum`/`sha1sum`/`sha256sum`/`sha512sum --check`, and those tools' output (GNU and `--tag`) verifies in-app
 - **E2E guard**: `npm run test:e2e:guard` (runs in CI) rejects tests that cannot fail: `if (isVisible)` branches, swallowed errors, fixed sleeps, unconditional skips. Use web-first assertions (`await expect(locator)...`)
