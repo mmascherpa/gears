@@ -164,9 +164,12 @@ test.describe('coreutils ⇄ app (File Hash)', () => {
       expect(download.suggestedFilename()).toBe(sumsFile);
       writeFileSync(path.join(workDir, sumsFile), await downloadBytes(download));
 
+      // check() throws unless the tool exits 0. Newer coreutils quote names with
+      // spaces in the report ('notes v2.txt': OK), so accept quoted or bare names.
       const output = coreutils.check(command, sumsFile, workDir);
       for (const name of Object.keys(HASH_FILES)) {
-        expect(output).toContain(`${name}: OK`);
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        expect(output).toMatch(new RegExp(`^(['"]?)${escaped}\\1: OK$`, 'm'));
       }
     });
 
