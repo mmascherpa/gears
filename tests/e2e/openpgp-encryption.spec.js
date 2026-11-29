@@ -1,319 +1,193 @@
 import { test, expect } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  actionButton,
+  algorithmRadio,
+  clickAndDownload,
+  downloadBytes,
+  encryptedTextInput,
+  fillPassword,
+  openTool,
+  outputText,
+  plainTextInput,
+  selectAlgorithm,
+} from './cryptoPage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(__dirname, 'fixtures');
+const GPG_FIXTURE = path.join(fixturesDir, 'test-encrypted.gpg');
+// Fixture created with: gpg --rfc4880 --cipher-algo AES256 --passphrase TestPassword123! -c
+const GPG_FIXTURE_PASSWORD = 'TestPassword123!';
 
-// Selects the OpenPGP algorithm via its radio input
-async function selectOpenPgp(page) {
-  const radio = page.locator('input[type="radio"][value="openpgp"]').first();
-  await radio.waitFor({ state: 'attached', timeout: 5000 });
-  await radio.check({ force: true });
-  await page.waitForTimeout(500);
+/** OpenPGP packet tag of the first packet (old or new header format). */
+function firstPacketTag(bytes) {
+  const ctb = bytes[0];
+  expect(ctb & 0x80).toBe(0x80); // every OpenPGP packet header has the high bit set
+  return ctb & 0x40 ? ctb & 0x3f : (ctb >> 2) & 0x0f;
 }
 
-// The exact-name match avoids the LearnMorePanel toggle
-// ("How Does OpenPGP Decryption Work?"), which has-text would also match
-function actionButton(page, name) {
-  return page.getByRole('button', { name, exact: true }).first();
-}
+/** Tag 3 = Symmetric-Key Encrypted Session Key: a password-encrypted message. */
+const SKESK_TAG = 3;
 
 test.describe('OpenPGP Encryption Algorithm', () => {
   test.describe('OpenPGP Text Encryption', () => {
-    test('should encrypt text using OpenPGP algorithm', async ({ page }) => {
-      await page.goto('/#/encrypt');
-      await page.waitForLoadState('networkidle');
+    test('encrypts text to a Base64 password-encrypted OpenPGP message', async ({ page }) => {
+      await openTool(page, 'encrypt');
+      await selectAlgorithm(page, 'openpgp');
+      await fillPassword(page, 'PgpPassword123!');
+      await plainTextInput(page).fill('Secret message for OpenPGP encryption');
 
-      await selectOpenPgp(page);
-
-      const plainText = 'Secret message for OpenPGP encryption';
-      const password = 'PgpPassword123!';
-
-      // Enter text
-      const textInput = page.locator('textarea').first();
-      await textInput.clear();
-      await textInput.fill(plainText);
-
-      // Enter password
-      const passwordInputs = page.locator('input[type="password"]');
-      await passwordInputs.first().fill(password);
-      await passwordInputs.last().fill(password);
-
-      // Wait for encryption
-      await page.waitForTimeout(3000);
-
-      // Check for output
-      const outputTextarea = page.locator('textarea').nth(1);
-      const isVisible = await outputTextarea.isVisible().catch(() => false);
-
-      if (isVisible) {
-        const encrypted = await outputTextarea.inputValue();
-        expect(encrypted).toBeTruthy();
-        expect(encrypted).not.toBe(plainText);
-      }
+      await expect(outputText(page)).toHaveValue(/^[A-Za-z0-9+/]+=*$/, { timeout: 15000 });
+      const bytes = Buffer.from(await outputText(page).inputValue(), 'base64');
+      expect(firstPacketTag(bytes)).toBe(SKESK_TAG);
     });
 
-    test('should produce different output when switching to OpenPGP', async ({ page }) => {
-      await page.goto('/#/encrypt');
-      await page.waitForLoadState('networkidle');
+    test('text encrypted with OpenPGP decrypts back on the Decrypt page', async ({ page }) => {
+      const plain = 'Round trip through OpenPGP ✓';
+      const password = 'PgpRoundTrip123!';
 
-      const plainText = 'Test algorithm switching';
-      const password = 'TestPassword123!';
+      await openTool(page, 'encrypt');
+      await selectAlgorithm(page, 'openpgp');
+      await fillPassword(page, password);
+      await plainTextInput(page).fill(plain);
+      await expect(outputText(page)).not.toHaveValue('', { timeout: 15000 });
+      const ciphertext = await outputText(page).inputValue();
 
-      // Start from the default algorithm
-      const defaultRadio = page.locator('input[type="radio"][value="jsAesCrypt"]').first();
-      await defaultRadio.check({ force: true });
-      await page.waitForTimeout(300);
+      await openTool(page, 'decrypt');
+      await selectAlgorithm(page, 'openpgp');
+      // Password first: only ciphertext edits trigger decryption
+      await fillPassword(page, password);
+      await encryptedTextInput(page).fill(ciphertext);
 
-      // Enter text and password first
-      const textInput = page.locator('textarea').first();
-      await textInput.fill(plainText);
+      await expect(outputText(page)).toHaveValue(plain, { timeout: 15000 });
+    });
 
-      const passwordInputs = page.locator('input[type="password"]');
-      await passwordInputs.first().fill(password);
-      await passwordInputs.last().fill(password);
+    test('switching from AES to OpenPGP changes the output format', async ({ page }) => {
+      await openTool(page, 'encrypt');
+      await selectAlgorithm(page, 'jsAesCrypt');
+      await fillPassword(page, 'TestPassword123!');
+      await plainTextInput(page).fill('Test algorithm switching');
+      // AES Crypt files start with "AES\x02" -> Base64 "QUVTAg"
+      await expect(outputText(page)).toHaveValue(/^QUVTAg/, { timeout: 10000 });
 
-      await page.waitForTimeout(2500);
-
-      // Get initial encrypted output (default algorithm)
-      const outputTextarea = page.locator('textarea').nth(1);
-      let firstEncrypted = '';
-      if (await outputTextarea.isVisible()) {
-        firstEncrypted = await outputTextarea.inputValue();
-      }
-
-      // Switch to OpenPGP algorithm; re-enter the text to trigger
-      // re-encryption (algorithm changes don't re-encrypt existing input)
-      await selectOpenPgp(page);
-      await textInput.clear();
-      await textInput.fill(plainText);
-      await page.waitForTimeout(3000);
-
-      const secondEncrypted = await outputTextarea.inputValue();
-
-      // Output should change when algorithm changes
-      if (firstEncrypted && secondEncrypted) {
-        expect(firstEncrypted).not.toBe(secondEncrypted);
-      }
+      // Algorithm changes don't re-encrypt existing input; edit the text to re-trigger
+      await selectAlgorithm(page, 'openpgp');
+      await plainTextInput(page).fill('Test algorithm switching!');
+      await expect(outputText(page)).not.toHaveValue(/^QUVTAg/, { timeout: 15000 });
+      await expect(outputText(page)).not.toHaveValue('');
+      const bytes = Buffer.from(await outputText(page).inputValue(), 'base64');
+      expect(firstPacketTag(bytes)).toBe(SKESK_TAG);
     });
   });
 
   test.describe('OpenPGP File Encryption', () => {
-    test('should encrypt file to .gpg using OpenPGP algorithm', async ({ page }) => {
-      await page.goto('/#/encrypt');
-      await page.waitForLoadState('networkidle');
+    test('encrypts a file to a downloadable .gpg file', async ({ page }) => {
+      await openTool(page, 'encrypt');
+      await selectAlgorithm(page, 'openpgp');
+      await page.locator('input[type="file"]').setInputFiles(path.join(fixturesDir, 'test.txt'));
+      await fillPassword(page, 'PgpFilePassword123!');
 
-      await selectOpenPgp(page);
+      const download = await clickAndDownload(page, 'Encrypt');
 
-      const testFile = path.join(fixturesDir, 'test.txt');
-      const password = 'PgpFilePassword123!';
-
-      // Upload file
-      const fileInput = page.locator('input[type="file"]');
-      await fileInput.setInputFiles(testFile);
-
-      await page.waitForTimeout(500);
-
-      // Enter password
-      const passwordInput = page.locator('input[type="password"]').first();
-      await passwordInput.fill(password);
-
-      await page.waitForTimeout(500);
-
-      // Confirm password
-      const passwordConfirm = page.locator('input[type="password"]').last();
-      await passwordConfirm.fill(password);
-
-      await page.waitForTimeout(500);
-
-      // Find encrypt button
-      const encryptButton = actionButton(page, 'Encrypt');
-      await encryptButton.waitFor({ state: 'visible', timeout: 5000 });
-
-      const isDisabled = await encryptButton.isDisabled().catch(() => true);
-
-      if (!isDisabled) {
-        const downloadPromise = page.waitForEvent('download', { timeout: 15000 });
-        await encryptButton.click({ force: true });
-
-        try {
-          const download = await downloadPromise.catch(() => null);
-          if (download) {
-            const filename = download.suggestedFilename();
-            // OpenPGP files should have .gpg extension
-            expect(filename).toContain('.gpg');
-          }
-        } catch {
-          // Download might not trigger in test environment
-        }
-      }
+      expect(download.suggestedFilename()).toBe('test.txt.gpg');
+      expect(firstPacketTag(await downloadBytes(download))).toBe(SKESK_TAG);
     });
 
-    test('should show OpenPGP algorithm option on encrypt page', async ({ page }) => {
-      await page.goto('/#/encrypt');
-      await page.waitForLoadState('networkidle');
-
-      const radio = page.locator('input[type="radio"][value="openpgp"]').first();
-      await expect(radio).toBeAttached();
-
-      const label = page.locator('text=OpenPGP (GnuPG)').first();
-      await expect(label).toBeVisible();
+    test('lists OpenPGP (GnuPG) among the encryption algorithms', async ({ page }) => {
+      await openTool(page, 'encrypt');
+      await expect(algorithmRadio(page, 'openpgp')).toBeAttached();
+      await expect(page.getByText('OpenPGP (GnuPG)').first()).toBeVisible();
     });
 
-    test('should show gpg CLI hint when OpenPGP is selected', async ({ page }) => {
-      await page.goto('/#/encrypt');
-      await page.waitForLoadState('networkidle');
+    test('shows the gpg CLI hint only when OpenPGP is selected', async ({ page }) => {
+      await openTool(page, 'encrypt');
+      const hint = page.getByText('OpenPGP encrypted files (.gpg) can be decrypted with the');
 
-      await selectOpenPgp(page);
+      await selectAlgorithm(page, 'jsAesCrypt');
+      await expect(hint).toBeHidden();
 
-      // Info alert should mention gpg
-      const hint = page.locator('text=gpg -d').first();
+      await selectAlgorithm(page, 'openpgp');
       await expect(hint).toBeVisible();
+      await expect(hint).toContainText('gpg -d file.gpg');
     });
   });
 
   test.describe('OpenPGP File Decryption', () => {
-    test('should show OpenPGP algorithm option on decrypt page', async ({ page }) => {
-      await page.goto('/#/decrypt');
-      await page.waitForLoadState('networkidle');
-
-      const radio = page.locator('input[type="radio"][value="openpgp"]').first();
-      await expect(radio).toBeAttached();
-
-      const label = page.locator('text=OpenPGP (GnuPG)').first();
-      await expect(label).toBeVisible();
+    test('lists OpenPGP (GnuPG) among the decryption algorithms', async ({ page }) => {
+      await openTool(page, 'decrypt');
+      await expect(algorithmRadio(page, 'openpgp')).toBeAttached();
+      await expect(page.getByText('OpenPGP (GnuPG)').first()).toBeVisible();
     });
 
-    test('should auto-select OpenPGP when uploading a .gpg file', async ({ page }) => {
-      await page.goto('/#/decrypt');
-      await page.waitForLoadState('networkidle');
+    test('auto-selects OpenPGP when a .gpg file is chosen', async ({ page }) => {
+      await openTool(page, 'decrypt');
+      await selectAlgorithm(page, 'age');
 
-      // Start from a different algorithm
-      const ageRadio = page.locator('input[type="radio"][value="age"]').first();
-      await ageRadio.check({ force: true });
-      await page.waitForTimeout(300);
+      await page.locator('input[type="file"]').setInputFiles(GPG_FIXTURE);
 
-      // Upload a .gpg file
-      const fileInput = page.locator('input[type="file"]');
-      await fileInput.setInputFiles(path.join(fixturesDir, 'test-encrypted.gpg'));
-      await page.waitForTimeout(500);
-
-      // Algorithm should switch to OpenPGP automatically
-      const pgpRadio = page.locator('input[type="radio"][value="openpgp"]').first();
-      await expect(pgpRadio).toBeChecked();
+      await expect(algorithmRadio(page, 'openpgp')).toBeChecked();
     });
 
-    test('should decrypt a gpg-created .gpg file with the correct password', async ({ page }) => {
-      await page.goto('/#/decrypt');
-      await page.waitForLoadState('networkidle');
+    test('decrypts a gpg-created .gpg file and strips the extension', async ({ page }) => {
+      await openTool(page, 'decrypt');
+      await page.locator('input[type="file"]').setInputFiles(GPG_FIXTURE);
+      await fillPassword(page, GPG_FIXTURE_PASSWORD);
 
-      // Fixture created with: gpg --rfc4880 --cipher-algo AES256 --passphrase TestPassword123! -c
-      const fileInput = page.locator('input[type="file"]');
-      await fileInput.setInputFiles(path.join(fixturesDir, 'test-encrypted.gpg'));
-      await page.waitForTimeout(500);
+      const download = await clickAndDownload(page, 'Decrypt');
 
-      const passwordInput = page.locator('input[type="password"]').first();
-      await passwordInput.fill('TestPassword123!');
-      await page.waitForTimeout(500);
-
-      const decryptButton = actionButton(page, 'Decrypt');
-      await expect(decryptButton).toBeEnabled({ timeout: 5000 });
-
-      const downloadPromise = page.waitForEvent('download', { timeout: 15000 });
-      await decryptButton.click({ force: true });
-
-      const download = await downloadPromise;
-      // .gpg extension should be stripped from the output name
       expect(download.suggestedFilename()).toBe('test-encrypted');
+      expect((await downloadBytes(download)).length).toBeGreaterThan(0);
     });
 
-    test('should show wrong-password error for a .gpg file', async ({ page }) => {
-      await page.goto('/#/decrypt');
-      await page.waitForLoadState('networkidle');
+    test('shows a wrong-password-or-corrupted error for a wrong password', async ({ page }) => {
+      await openTool(page, 'decrypt');
+      await page.locator('input[type="file"]').setInputFiles(GPG_FIXTURE);
+      await fillPassword(page, 'WrongPassword999!');
+      await actionButton(page, 'Decrypt').click();
 
-      const fileInput = page.locator('input[type="file"]');
-      await fileInput.setInputFiles(path.join(fixturesDir, 'test-encrypted.gpg'));
-      await page.waitForTimeout(500);
-
-      const passwordInput = page.locator('input[type="password"]').first();
-      await passwordInput.fill('WrongPassword999!');
-      await page.waitForTimeout(500);
-
-      const decryptButton = actionButton(page, 'Decrypt');
-      await expect(decryptButton).toBeEnabled({ timeout: 5000 });
-      await decryptButton.click({ force: true });
-
-      // Wrong password on SEIPDv1 surfaces as either an incorrect-password
-      // or a wrong-password/corrupted message (MDC quick-check ambiguity)
-      const errorCard = page.getByText('Decryption Failed', { exact: true }).first();
-      await expect(errorCard).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText('Decryption Failed', { exact: true })).toBeVisible({ timeout: 15000 });
+      // CFB+MDC files cannot distinguish a wrong password from tampering
+      await expect(page.getByRole('status').filter({ hasText: /wrong password/i })).toBeVisible();
     });
 
-    test('should prevent decryption without password for OpenPGP', async ({ page }) => {
-      await page.goto('/#/decrypt');
-      await page.waitForLoadState('networkidle');
+    test('keeps Decrypt disabled until a password is entered', async ({ page }) => {
+      await openTool(page, 'decrypt');
+      await page.locator('input[type="file"]').setInputFiles(GPG_FIXTURE);
 
-      await selectOpenPgp(page);
-
-      // Upload file, don't enter password
-      const fileInput = page.locator('input[type="file"]');
-      await fileInput.setInputFiles(path.join(fixturesDir, 'test-encrypted.gpg'));
-      await page.waitForTimeout(500);
-
-      const decryptButton = actionButton(page, 'Decrypt');
-
-      // Button should be disabled without password
-      await expect(decryptButton).toBeDisabled();
+      await expect(actionButton(page, 'Decrypt')).toBeDisabled();
+      await fillPassword(page, GPG_FIXTURE_PASSWORD);
+      await expect(actionButton(page, 'Decrypt')).toBeEnabled();
     });
   });
 
   test.describe('OpenPGP Error Handling', () => {
-    test('should show error when decrypting non-PGP file with OpenPGP algorithm', async ({ page }) => {
-      await page.goto('/#/decrypt');
-      await page.waitForLoadState('networkidle');
+    test('shows an invalid-format error for a non-PGP file', async ({ page }) => {
+      await openTool(page, 'decrypt');
+      // .txt is not auto-detected, so the explicit selection sticks
+      await page.locator('input[type="file"]').setInputFiles(path.join(fixturesDir, 'test.txt'));
+      await selectAlgorithm(page, 'openpgp');
+      await fillPassword(page, 'SomePassword123!');
+      await actionButton(page, 'Decrypt').click();
 
-      const testFile = path.join(fixturesDir, 'test.txt');
-      const password = 'SomePassword123!';
-
-      // Upload plain text file (auto-detect won't change algorithm for .txt)
-      const fileInput = page.locator('input[type="file"]');
-      await fileInput.setInputFiles(testFile);
-      await page.waitForTimeout(500);
-
-      await selectOpenPgp(page);
-
-      const passwordInput = page.locator('input[type="password"]').first();
-      await passwordInput.fill(password);
-      await page.waitForTimeout(500);
-
-      const decryptButton = actionButton(page, 'Decrypt');
-      await expect(decryptButton).toBeEnabled({ timeout: 5000 });
-      await decryptButton.click({ force: true });
-
-      // Should show the invalid-format error
-      const errorElement = page.getByText(/not a valid OpenPGP/i).first();
-      await expect(errorElement).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText('Decryption Failed', { exact: true })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('status').filter({ hasText: /not a valid OpenPGP/i })).toBeVisible();
     });
   });
 
   test.describe('OpenPGP Library Loading', () => {
-    test('should load OpenPGP.js without console errors', async ({ page }) => {
+    test('runs OpenPGP encryption without console or page errors', async ({ page }) => {
       const errors = [];
-      page.on('console', msg => {
-        if (msg.type() === 'error') {
-          errors.push(msg.text());
-        }
-      });
+      page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+      page.on('pageerror', (error) => errors.push(error.message));
 
-      await page.goto('/#/encrypt');
-      await page.waitForLoadState('networkidle');
+      await openTool(page, 'encrypt');
+      await selectAlgorithm(page, 'openpgp');
+      await fillPassword(page, 'LibraryCheck123!');
+      await plainTextInput(page).fill('library smoke test');
 
-      await selectOpenPgp(page);
-      await page.waitForTimeout(2000);
-
-      const pgpErrors = errors.filter(e => e.toLowerCase().includes('openpgp'));
-      expect(pgpErrors.length).toBe(0);
+      await expect(outputText(page)).not.toHaveValue('', { timeout: 15000 });
+      expect(errors).toEqual([]);
     });
   });
 });
