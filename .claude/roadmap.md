@@ -38,7 +38,7 @@ This file tracks feature planning, completed work, and future development priori
 - 📝 Several very large view components (MetadataEditor.vue ~1,350 lines, HexViewer.vue ~1,130, Decrypt.vue ~950) are candidates for splitting into composables/components
 - 📝 No TypeScript for type safety
 - 📝 No formal state management (fine for current scope, but may need Pinia later)
-- 📝 No formal accessibility audit (WCAG compliance); Lighthouse a11y budget is the only check
+- 📝 No formal accessibility audit (WCAG compliance) and no automated a11y check since Lighthouse CI was removed (2026-11-29); consider axe-core checks in the Playwright suite
 
 Resolved since originally listed: Vitest + Playwright test infrastructure (2025-10/11), CI/CD via GitHub Actions (2025-11, Pages deploy 2026-11-03), crypto-js vendored locally instead of CDN (2026-07-05), JSDoc across key modules (Phase 1).
 
@@ -531,12 +531,12 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - ✅ Automated E2E testing on every PR + main push
   - ✅ Automated builds for main branch
   - ✅ Deployment to production (gears.slurm.it) on main push
-  - ✅ Lighthouse CI for PWA performance tracking
+  - ✅ Lighthouse CI for PWA performance tracking (removed 2026-11-29)
   - ✅ CI badge in README
   - ✅ Source pushed to github.com/mmascherpa/gears.slurm.it; Pages deploys `dist/` via GitHub Actions (2026-11-03)
   - **Benefit**: Prevent broken builds, automated deployment, confidence in releases
   - **ROI**: Extremely high - catches bugs before production
-  - **Workflow**: Build (unit tests + build) → E2E → Deploy; Lighthouse runs alongside, non-blocking
+  - **Workflow**: Build (unit tests + build) → E2E → Deploy
 
 - [x] **E2E Tests with Playwright** (6-8 hours) - Priority 1 🔥 **MOVED FROM PHASE 5**
   - ✅ Install and configure Playwright with production settings
@@ -553,7 +553,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - **Critical Gap Filled**: Now have full end-to-end testing
 
 - [x] **Performance Monitoring** (1 hour) - Priority 2
-  - ✅ Lighthouse CI integration for PWA score tracking
+  - ✅ Lighthouse CI integration for PWA score tracking (removed 2026-11-29)
   - ✅ Performance budgets configured (85% perf, 90% a11y, 80% PWA)
   - 📋 Bundle size tracking (can be added to workflow later)
   - **Benefit**: Maintain fast app, catch performance regressions
@@ -573,7 +573,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - **Stage 1 (Build)**: Unit tests + production build into `dist/` + Pages artifact upload
 - **Stage 2 (Deploy)**: `actions/deploy-pages` to gears.slurm.it (main branch only)
 - **Stage 3 (E2E)**: Playwright tests with 2 retries in CI; blocking, and deploy `needs` it
-- **Stage 4 (PWA Quality)**: Lighthouse CI (main branch only, non-blocking)
+- ~~**Stage 4 (PWA Quality)**: Lighthouse CI~~ Removed 2026-11-29: it ran only after merge, was non-blocking, failed on per-audit rules (unused JS, source maps), and uploaded reports to public storage
 
 **Playwright Configuration**:
 - Production-optimized settings
