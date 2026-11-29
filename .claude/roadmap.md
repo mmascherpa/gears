@@ -29,7 +29,7 @@ This file tracks feature planning, completed work, and future development priori
 - ✅ **Three Theme System** - Default (light), Dark, and Slurm (retro cyan) themes with persistence
 
 ### Known Issues
-- ⚠️ GnuPG 2.3+ installations that default to GnuPG's proprietary OCB mode produce symmetric files OpenPGP.js cannot decrypt in-browser; workaround (`gpg --rfc4880 -c`) is surfaced in the UI error message and Learn More panels
+- None open
 
 ### Technical Debt (verified 2026-11-29)
 - 📝 **8 E2E tests are skipped** (`test.skip`) for timing issues (drawer/home navigation, offline decryption, data interpretation, clipboard); revisit

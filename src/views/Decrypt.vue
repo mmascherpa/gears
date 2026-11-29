@@ -156,14 +156,9 @@
         <ul class="ml-4 mb-2">
           <li><strong>Password required</strong> - You must use the EXACT same password that was used to encrypt the data</li>
           <li><strong>Case-sensitive</strong> - "Password123" and "password123" are different passwords</li>
-          <li><strong>GnuPG-compatible</strong> - Decrypts files created with <code>gpg -c</code> (standard CFB+MDC format)</li>
+          <li><strong>GnuPG-compatible</strong> - Decrypts files created with <code>gpg -c</code>, in both the standard CFB+MDC format and GnuPG 2.3+'s OCB mode</li>
           <li><strong>Armor format</strong> - Supports both binary (.gpg/.pgp) and ASCII-armored (.asc) files</li>
         </ul>
-        <EducationalAlert title="GnuPG OCB Mode Limitation" type="info" spacing="mt-3">
-          Some GnuPG 2.3+ installations encrypt with GnuPG's proprietary OCB mode by default, which browsers cannot read.
-          If a gpg-created file fails to decrypt here, re-encrypt it with <code>gpg --rfc4880 -c file</code>
-          to force the standard format.
-        </EducationalAlert>
         <EducationalAlert title="Password Must Match Exactly" type="warning" spacing="mt-3">
           The decryption password must be identical to the encryption password. Even a single character
           difference will result in failed decryption. There is no "close enough" - it must be exact.

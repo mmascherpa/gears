@@ -61,7 +61,7 @@ self.postMessage(["ERROR", errorMessage, operationType])
 - **jsAesCrypt** - AES-256-CBC (.aes files) compatible with AES Crypt format
 - **WebCrypto** - Browser-native AES-256-GCM (.enc files)
 - **Age** - Modern age encryption (.age files) compatible with age CLI tools
-- **OpenPGP** - Password-based OpenPGP encryption (.gpg files) compatible with GnuPG (`gpg -c`/`gpg -d`); also decrypts .pgp and ASCII-armored .asc. Pins SEIPDv1 (no AEAD) for gpg compatibility; GnuPG's proprietary OCB-mode files are not readable in-browser (workaround: `gpg --rfc4880 -c`)
+- **OpenPGP** - Password-based OpenPGP encryption (.gpg files) compatible with GnuPG (`gpg -c`/`gpg -d`); also decrypts .pgp and ASCII-armored .asc. Pins SEIPDv1 (no AEAD) for gpg compatibility; decrypts both CFB+MDC and GnuPG 2.3+ OCB-mode `gpg -c` files (verified against real gpg output)
 
 Each provider implements: `encrypt()`, `decrypt()`, `getInfo()`, `normalizeError()`, `validatePassword()`
 

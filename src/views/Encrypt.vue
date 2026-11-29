@@ -165,8 +165,7 @@
         </EducationalAlert>
         <EducationalAlert title="GnuPG Interoperability" type="info" spacing="mt-3">
           Files encrypted here can be decrypted with any GnuPG 2.x using <code>gpg -d file.gpg</code>.
-          Some GnuPG 2.3+ installations encrypt with GnuPG's proprietary OCB mode by default, which browsers cannot read -
-          if a gpg-created file fails to decrypt here, re-encrypt it with <code>gpg --rfc4880 -c file</code>.
+          Files created with <code>gpg -c</code> decrypt here too, including GnuPG 2.3+'s OCB mode.
         </EducationalAlert>
         <p class="mt-3 mb-2">
           <strong>Common use cases:</strong> Exchanging encrypted files with gpg users, decrypting on servers
