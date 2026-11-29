@@ -1,7 +1,7 @@
 # Slurm Tools
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![CI/CD](https://github.com/mmascherpa/gears.slurm.it/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/mmascherpa/gears.slurm.it/actions/workflows/ci-cd.yml)
+[![CI/CD](https://github.com/mmascherpa/gears/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/mmascherpa/gears/actions/workflows/ci-cd.yml)
 
 Privacy-first cryptography tools in your browser. 100% client-side with full offline functionality.
 
@@ -285,7 +285,7 @@ MIT License - see LICENSE file for details
 ## Support
 
 For issues, feature requests, or questions:
-- GitHub Issues: [mmascherpa/gears.slurm.it/issues](https://github.com/mmascherpa/gears.slurm.it/issues)
+- GitHub Issues: [mmascherpa/gears/issues](https://github.com/mmascherpa/gears/issues)
 - Project Documentation: [.claude/roadmap.md](.claude/roadmap.md)
 
 ---

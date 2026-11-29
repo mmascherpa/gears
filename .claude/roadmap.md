@@ -531,7 +531,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - ✅ Deployment to production (gears.slurm.it) on main push
   - ✅ Lighthouse CI for PWA performance tracking (removed 2026-11-29)
   - ✅ CI badge in README
-  - ✅ Source pushed to github.com/mmascherpa/gears.slurm.it; Pages deploys `dist/` via GitHub Actions (2026-11-03)
+  - ✅ Source pushed to github.com/mmascherpa/gears (renamed from gears.slurm.it); Pages deploys `dist/` via GitHub Actions (2026-11-03)
   - **Benefit**: Prevent broken builds, automated deployment, confidence in releases
   - **ROI**: Extremely high - catches bugs before production
   - **Workflow**: Build (unit tests + build) → E2E → Deploy
