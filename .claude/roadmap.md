@@ -3,6 +3,8 @@
 ## Purpose
 This file tracks feature planning, completed work, and future development priorities for the Slurm Tools project.
 
+**Last Updated**: 2026-11-29 (docs reconciled with code: test counts, Metadata Editor, Password Manager, E2E health, tech debt)
+
 ---
 
 ## Current State
@@ -16,7 +18,10 @@ This file tracks feature planning, completed work, and future development priori
 - ✅ **OpenPGP Encryption** (2026-07-13) - gpg-compatible password-based encryption (.gpg) via OpenPGP.js, interoperable with `gpg -c`/`gpg -d`; decrypts binary .gpg/.pgp and ASCII-armored .asc
 - ✅ **Text Encryption** - Quick text encryption with password protection and auto-encrypt
 - ✅ **Text Decryption** - Quick text decryption with password protection
-- ✅ **Password Generator** - Cryptographically secure random password generation with strength indicator
+- ✅ **Password Generator** - Cryptographically secure random passwords and EFF-wordlist passphrases with entropy-based strength indicator
+- ✅ **Password Manager** (2026-01-18) - Age-encrypted vault in IndexedDB with TOTP codes, import/export, auto-lock and WebAuthn PRF biometric unlock
+- ✅ **Metadata Editor** (2025-11) - View, edit and strip JPEG EXIF (exifr/piexifjs) and PNG tEXt/iTXt metadata, with GPS map links
+- ✅ **Hex Viewer** (2026-01) - Virtual-scrolled hex/ASCII viewer for files up to 200MB with search, jump-to-offset and data interpretation
 - ✅ **Progressive Web App** - Offline functionality via Service Worker
 - ✅ **Responsive Layout** - Material Design UI adapting to mobile/tablet/desktop
 - ✅ **Web Worker Integration** - Background crypto operations for file encryption/decryption
@@ -26,14 +31,15 @@ This file tracks feature planning, completed work, and future development priori
 ### Known Issues
 - ⚠️ GnuPG 2.3+ installations that default to GnuPG's proprietary OCB mode produce symmetric files OpenPGP.js cannot decrypt in-browser; workaround (`gpg --rfc4880 -c`) is surfaced in the UI error message and Learn More panels
 
-### Technical Debt
-- 📝 No automated testing infrastructure (no Jest/Vitest)
+### Technical Debt (verified 2026-11-29)
+- 📝 **E2E suite is red**: 22 of 110 Playwright tests fail locally (80 pass, 8 skipped), mostly locator timeouts from selectors that no longer match the UI; CI runs E2E with `continue-on-error`, so failures don't block deploys
+- 📝 **Unit coverage has fallen to ~76% lines / 66% branches** (from 95.45%) as Password Manager, Hex Viewer, Metadata Editor and OpenPGP landed; the documented ">95%" rule is not enforced in CI
+- 📝 Several very large view components (MetadataEditor.vue ~1,350 lines, HexViewer.vue ~1,130, Decrypt.vue ~950) are candidates for splitting into composables/components
 - 📝 No TypeScript for type safety
 - 📝 No formal state management (fine for current scope, but may need Pinia later)
-- 📝 Minimal inline documentation/JSDoc comments
-- 📝 CryptoJS loaded from CDN (external dependency risk)
-- 📝 No CI/CD pipeline
-- 📝 No formal accessibility audit (WCAG compliance)
+- 📝 No formal accessibility audit (WCAG compliance); Lighthouse a11y budget is the only check
+
+Resolved since originally listed: Vitest + Playwright test infrastructure (2025-10/11), CI/CD via GitHub Actions (2025-11, Pages deploy 2026-11-03), crypto-js vendored locally instead of CDN (2026-07-05), JSDoc across key modules (Phase 1).
 
 ---
 
@@ -283,7 +289,7 @@ This file tracks feature planning, completed work, and future development priori
 
 ## Phase 5: Testing Infrastructure (Priority: MEDIUM)
 
-**Status**: 🔄 In Progress (3/4 features completed)
+**Status**: ✅ Completed (4/4; E2E delivered under Phase 8)
 **Estimated Effort**: 8-12 hours
 **Actual Effort**: 10 hours
 
@@ -302,9 +308,9 @@ This file tracks feature planning, completed work, and future development priori
   - **Achievement**: 423 total passing tests, 95.45% coverage
   - **Completed**: 2025-11-01 (Commit: 00454ed)
 
-- [ ] **E2E Tests** (6-10 hours) - Priority 1 🔥 **NEXT PRIORITY**
+- [x] **E2E Tests** (6-10 hours) - Priority 1 ✅ COMPLETED (tracked in Phase 8)
   - Install Playwright, test full workflows, offline PWA, clipboard ops
-  - **Effort Updated**: Increased from 3h to 6-10h for comprehensive coverage
+  - See Phase 8 for current suite size and health
 
 ---
 
@@ -350,11 +356,11 @@ This file tracks feature planning, completed work, and future development priori
   - "Remember password for this session" checkbox
   - Encrypt multiple files without re-entering password
   - Auto-clear on browser close or manual clear button
-  - Privacy-safe: stored in sessionStorage (NOT localStorage)
+  - Privacy-safe: held in a module-level in-memory store (moved off sessionStorage 2026-07-05), never in browser storage
   - Visual indicator when password is remembered
   - **Benefit**: Eliminate friction when encrypting multiple related files
   - **Use Case**: "Encrypting 10 company documents with same password - no re-typing"
-  - **Privacy**: Memory-only, auto-clears on tab close
+  - **Privacy**: Memory-only, clears on reload or tab close
   - **Completed**: 2025-11-08
 
 - [x] **User Preferences Persistence** (2 hours) - Priority 1 ✅ COMPLETED 🔥
@@ -540,7 +546,8 @@ This file tracks feature planning, completed work, and future development priori
   - ✅ Test password generator and theme switching (10 tests)
   - ✅ Test session password manager (3 tests)
   - ✅ Run in CI/CD pipeline (E2E stage in workflow)
-  - **Coverage**: 47 E2E tests across 5 test suites
+  - **Coverage**: 47 E2E tests across 5 suites at completion; since grown to 110 tests across 10 suites (added Age, OpenPGP, Hex Viewer, Metadata Editor, QR code)
+  - **Health (2026-11-29)**: 80 pass, 22 fail, 8 skipped locally; failures are concentrated in QR code (9), Hex Viewer (4), password validation on encrypt/decrypt (4), Password Session Manager (3), offline encryption (1) and theme switching (1). Stage is non-blocking in CI until fixed
   - **Benefit**: Test real user workflows, catch integration bugs
   - **Critical Gap Filled**: Now have full end-to-end testing
 
@@ -579,7 +586,7 @@ This file tracks feature planning, completed work, and future development priori
 
 ## Phase 9: Modern UX Polish (Priority: MEDIUM)
 
-**Status**: ⚪ Not Started
+**Status**: 🔄 In Progress (1/5 features completed)
 **Estimated Effort**: 8-12 hours
 **Target**: Modern web app standards and power-user features
 **Trigger**: After Phase 6 partial completion
@@ -602,7 +609,8 @@ This file tracks feature planning, completed work, and future development priori
   - `Ctrl+Z` undo, `Ctrl+Shift+Z` redo
   - **Benefit**: User confidence, prevent accidental data loss
 
-- [ ] **Auto Dark Mode Detection** (1 hour) - Priority 2
+- [x] **Auto Dark Mode Detection** (1 hour) - Priority 2 ✅ COMPLETED
+  - Implemented in `src/Slurm.vue` (`getSavedTheme()` falls back to `prefers-color-scheme` on first visit)
   - Detect system preference (`prefers-color-scheme`)
   - Auto-apply dark theme on first visit
   - Respect user override in settings
@@ -625,16 +633,23 @@ This file tracks feature planning, completed work, and future development priori
 
 ## Phase 10: Privacy & Forensics Tools (Priority: MEDIUM-HIGH)
 
-**Status**: 🔄 In Progress (1/9 features completed)
+**Status**: 🔄 In Progress (2/9 features completed; Metadata Editor core shipped, steganography/extras open)
 **Estimated Effort**: 50-75 hours
-**Actual Effort**: ~6 hours (Hex Viewer)
+**Actual Effort**: ~6 hours (Hex Viewer) + Metadata Editor (not tracked)
 **Target Audience**: Privacy-conscious users, journalists, security professionals, forensic enthusiasts
 **Trigger**: After Phase 6-7 partial completion, high user value features
 **Note**: Time estimates corrected to reflect realistic complexity
 
 ### Core Privacy Tools (Highest Priority)
 
-- [ ] **Metadata Editor & Steganography Tool** (12-18 hours) - Priority 1 🔥🔥🔥 **TOP PRIORITY**
+- [x] **Metadata Editor & Steganography Tool** (12-18 hours) - Priority 1 ✅ CORE COMPLETED (2025-11)
+  - **Shipped** (`src/views/MetadataEditor.vue`, `src/utils/metadataManager.js`, `metadataEditor.js`, `pngMetadataEditor.js`):
+    - ✅ View, edit, add custom fields and remove fields for JPEG (EXIF via exifr + piexifjs) and PNG (tEXt/iTXt)
+    - ✅ Strip all metadata / "Download Clean"
+    - ✅ Section grouping with populated-field indicators; GPS map link
+    - ✅ 88 unit tests + 3 E2E tests (see `tests/METADATA-TESTS-README.md`)
+  - **Not yet built** (remaining scope below): HEIC/TIFF, steganography mode, presets (e.g. "Remove GPS only"), batch processing, before/after comparison
+  - Original spec:
   - **Full EXIF/metadata viewer and editor** for images (JPEG, PNG, HEIC, TIFF)
   - **View mode**: Display all metadata in organized sections (Camera, Location, Software, Timestamps, Copyright, etc.)
   - **Edit mode**: Modify any metadata field individually
@@ -935,78 +950,56 @@ This file tracks feature planning, completed work, and future development priori
 
 ## Progress Summary
 
-**Total Planned Features**: 70
-- Phase 1: 5, Phase 2: 3, Phase 3: 3, Phase 3.5: 4
-- Phase 4: 7 (was 4, +3 discovered), Phase 5: 4, Phase 6: 7 (was 6, +1 preferences), Phase 7: 12 (was 13)
-- Phase 8: 4 (NEW), Phase 9: 5 (NEW), Phase 10: 9 (was Phase 11), Phase 11-13: 7
-
-**Completed**: 31 ✅ (44% of total)
-- Phases 1-4: 22 features (100% complete)
-- Phase 5: 3 features (75% complete)
-- Phase 6-7: 5 features (partial)
-- Phase 10: 1 feature (Hex Viewer)
-
-**In Progress**: 4 🔄 (Phases 5, 6, 7, 10)
-**Planned**: 39 📋
-**Research Needed**: 2 🔬 (Phase 13)
+**As of 2026-11-29** (counts are features tracked in this file; several shipped tools such as the Password Manager, Age and OpenPGP were never planned as phase items and are listed under Current State instead)
 
 **Phase Completion**:
 - Phase 1 (Code Cleanup): ✅ 100% (5/5)
 - Phase 2 (UI Modernization): ✅ 100% (3/3)
 - Phase 3 (UX Enhancements): ✅ 100% (3/3)
 - Phase 3.5 (Offline & Code Quality): ✅ 100% (4/4)
-- Phase 4 (Security & Validation): ✅ 100% (7/7) **+3 features discovered**
-- Phase 5 (Testing): 🔄 75% (3/4) **423 passing tests**
+- Phase 4 (Security & Validation): ✅ 100% (7/7)
+- Phase 4.5 (Performance & UI Polish): ✅ 100% (4/4)
+- Phase 5 (Testing): ✅ 100% (4/4)
 - Phase 6 (Additional UX): 🔄 43% (3/7)
 - Phase 7 (New Tool Features): 🔄 17% (2/12)
-- Phase 8 (DevOps & QA): ✅ 100% (4/4) **COMPLETED**
-- Phase 9 (Modern UX Polish): 0% (0/5)
-- Phase 10 (Privacy & Forensics): 🔄 11% (1/9) **← Hex Viewer completed**
+- Phase 8 (DevOps & QA): 🔄 75% (3/4; error tracking deferred). E2E stage is red and non-blocking
+- Phase 9 (Modern UX Polish): 🔄 20% (1/5; auto dark mode)
+- Phase 10 (Privacy & Forensics): 🔄 22% (2/9; Hex Viewer, Metadata Editor core)
 - Phase 11 (TypeScript): 0% (0/3)
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
+
+**Test suite (2026-11-29)**: 1,337 unit tests in 40 files, all passing; ~76% line coverage. 110 E2E tests: 80 pass, 22 fail, 8 skipped.
 
 ---
 
 ## Next Immediate Steps
 
-**Current Focus**: Production-Ready Quality → Modern UX → Advanced Features
+**Recommended order (reassessed 2026-11-29)**. Rationale: this is a crypto and password tool, so a silent regression can lose user data. Restore the quality gates before adding surface area, then fix the data-durability and trust gaps, then add features.
 
-**Completed Phases**:
-- ✅ Phase 1: Code Cleanup & Quality (5/5)
-- ✅ Phase 2: UI Modernization (3/3)
-- ✅ Phase 3: UX Enhancements (3/3)
-- ✅ Phase 3.5: Offline & Code Quality (4/4)
-- ✅ Phase 4: Security & Validation (7/7) **+3 discovered features**
-- 🔄 Phase 5: Testing (3/4) **423 tests passing!**
+**Tier 1: Restore quality gates (≈1-2 days)**
+1. **Fix the 22 failing E2E tests** and remove `continue-on-error` so E2E blocks deploys
+2. **Coverage floor in CI**: set Vitest thresholds at the current level (~75%) and ratchet up; the documented 95% rule is currently unenforced
+3. **Cross-tool interoperability tests**: fixtures produced by the `age`, `gpg -c` and AES Crypt CLIs decrypt in-app, and the reverse. Compatibility is the core promise and has no automated check against the real tools
 
-**Recommended Priority Order (Based on Audit)**:
+**Tier 2: Data durability & trust (≈1-2 days)**
+4. **Request persistent storage** (`navigator.storage.persist()`) for the Password Manager vault. Without it, browsers may evict IndexedDB under storage pressure (and Safari's 7-day cap on script-writable storage applies to sites not added to the Home Screen), which loses the vault. Pair with a "last exported" indicator
+5. **Dependency hygiene**: Dependabot/Renovate plus `npm audit` in CI for the crypto dependencies (openpgp, rage-wasm, piexifjs, exifr)
+6. **Clickjacking defence**: `frame-ancestors` is ignored in a `<meta>` CSP and GitHub Pages cannot set headers, so add a frame-busting check (or front the site with a header-capable CDN)
 
-**Phase 8: Production Readiness (CRITICAL - Do First)** 🔥🔥🔥
-1. **CI/CD Pipeline** (3-4 hours) - Automated testing, prevent broken builds, huge ROI
-2. **E2E Tests** (6-10 hours) - Complete Phase 5, test real workflows (you have 423 unit tests but no E2E!)
-3. **Performance Monitoring** (2-3 hours) - Lighthouse CI, bundle budgets
+**Tier 3: High-value, low-cost features**
+7. **File Hash Generator & Verifier** (Phase 10, ~3h): fits the trust story and pairs with the Hex Viewer
+8. **Drag & Drop upload** (Phase 6, ~2h)
+9. **Metadata presets**: "Remove GPS only", "Sanitize for sharing" (from the remaining Metadata Editor scope, ~2-3h)
+10. **Progress + cancel for large files** (merge the Phase 6 and Phase 9 items): needs worker progress messages
 
-**Phase 9: Modern UX Standards (HIGH - Do Second)** 🔥🔥
-4. **Keyboard Shortcuts** (3-4 hours) - Expected in productivity tools, power-user essential
-5. **Undo/Redo** (2-3 hours) - Modern standard, prevent data loss
-6. **Auto Dark Mode** (1 hour) - System preference detection
+**Tier 4: Larger bets (decide based on usage)**
+- Streaming encryption for files above the 200MB limit (age and OpenPGP.js both support streams)
+- PWA `file_handlers` / `share_target` so .age/.gpg/.aes files open straight into the app
+- Split the 1,000+ line views (MetadataEditor, HexViewer, Decrypt) before adding more to them
+- HEIC metadata read support (exifr reads HEIC; writing is harder)
 
-**Phase 10: Privacy & Forensics (MEDIUM-HIGH - User Requested)** 🔥
-7. **Metadata Editor & Steganography** (12-18 hours) - TOP user request, unique feature
-8. **Hex Viewer & Binary Editor** (20-30 hours) - Power user favorite, major undertaking
-9. **File Hash Verifier** (3 hours) - Essential integrity checks
-
-**Phase 6 & 7: Remaining UX/Tools (MEDIUM):**
-10. **Drag & Drop** (Phase 6, 2 hours) - Modern UX standard
-11. **JWT Decoder** (Phase 7, 2.5 hours) - Developer tool
-12. **JSON Formatter** (Phase 10, 2-3 hours) - Data analysis
-
-**Why This Order?**
-- **CI/CD first**: Protect quality as codebase grows (you're at 4,815 lines with 423 tests - automate it!)
-- **E2E tests next**: Complete Phase 5 testing suite (the gap identified in audit)
-- **Modern UX**: Keyboard shortcuts and undo are table stakes for productivity tools
-- **Then advanced features**: Privacy tools after production quality is locked in
+**Deprioritised**: Error tracking (conflicts with the privacy positioning even as opt-in; consider dropping), steganography and honeypot modes, undo/redo, customizable shortcuts, full TypeScript migration (consider `// @ts-check` + JSDoc as a cheaper step).
 
 ---
 
@@ -1308,10 +1301,10 @@ This file tracks feature planning, completed work, and future development priori
   - **Total Impact**: +3,485 insertions, -347 deletions across 42 files
   - **Significance**: First major Phase 10 (Privacy & Forensics) tool completed
 
-### Key Insights
-- **Exceptional test coverage**: 423 passing tests with 95.45% coverage - significantly above industry standard
+### Key Insights (2025-11 audit; see "Next Immediate Steps" for the 2026-11-29 reassessment)
+- **Exceptional test coverage**: 423 passing tests with 95.45% coverage at the time (now 1,337 tests at ~76%)
 - **Well-structured foundation**: Modular architecture with composables, shared components, crypto provider abstraction
-- **Production-ready gaps**: No CI/CD pipeline or E2E tests - critical for maintaining quality at scale
+- **Production-ready gaps**: No CI/CD pipeline or E2E tests at the time (both since added)
 - **Modern UX opportunities**: Keyboard shortcuts and undo/redo missing - expected in productivity tools
 - **Security focus**: Password validation, crypto provider flexibility, offline-first architecture
 - **Feature priorities**: Production quality first, modern UX second, unique features third

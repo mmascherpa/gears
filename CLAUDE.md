@@ -125,12 +125,13 @@ try {
 
 ## Current Development Status
 
-**Phase 4 - Security & Validation** (1/4 complete)
-- ✅ Password Strength Indicator
-- Next: File Size Validation, Input Sanitization
+Phases 1-5 complete. Phases 6-10 in progress (UX features, new tools, DevOps, UX polish, privacy tools).
+
+- **Tests**: 1,337 unit tests (Vitest, all passing, ~76% line coverage); 110 E2E tests (Playwright), of which 22 currently fail. E2E is non-blocking in CI until fixed
+- **Next**: fix E2E and make it blocking, add a CI coverage floor, then vault durability (`navigator.storage.persist()`) and the File Hash tool
 
 See [roadmap.md](.claude/roadmap.md) for detailed progress and next steps.
 
 ---
 
-**Last Updated**: 2026-11-03 (Build to dist/, deploy to GitHub Pages via GitHub Actions)
+**Last Updated**: 2026-11-29 (Status reconciled with roadmap and test suite)

@@ -3,7 +3,7 @@
 ## Purpose
 This file documents the file organization, component responsibilities, and architectural layers of the Slurm Tools codebase.
 
-**Last Updated**: 2026-01-23
+**Last Updated**: 2026-11-29
 **Total Files**: 105 (+3 from passphrase generation)
 **Total Lines of Code**: ~6,600 lines (+1,200 from passphrase implementation)
 **Tool Components**: 5 (Base64Encode, Base64Decode, Encrypt, Decrypt, PasswordGenerator)
@@ -822,21 +822,22 @@ resetPreferences();
 
 ### usePasswordSession.js
 **File**: [src/composables/usePasswordSession.js](src/composables/usePasswordSession.js)
-**Lines**: 132
+**Lines**: 154
 **Purpose**: Session-based password memory for multi-file encryption/decryption workflows
 
 **Exports**:
 - `rememberPassword` (Ref<Boolean>) - Checkbox v-model state
 - `isPasswordRemembered` (Ref<Boolean>) - Visual indicator state
-- `saveSessionPassword(password)` - Save password to sessionStorage
-- `getSessionPassword()` - Retrieve password from sessionStorage
-- `clearSessionPassword()` - Clear password from sessionStorage
+- `saveSessionPassword(password)` - Save password to the in-memory store
+- `getSessionPassword()` - Retrieve password from the in-memory store
+- `clearSessionPassword()` - Clear password from the in-memory store
+- `clearAllSessionPasswords()` (module export) - Clear every context
 - `autoLoadPassword()` - Auto-load saved password on component mount
 
 **Key Features**:
 - **Separate contexts**: Uses different storage keys for 'encrypt' vs 'decrypt'
-- **Privacy-first**: sessionStorage only (memory-only, tab-scoped, never persisted)
-- **Auto-clear**: Browser clears sessionStorage when tab/window closes
+- **Privacy-first**: module-level `Map`, never written to sessionStorage/localStorage (changed 2026-07-05), so browser storage, extensions and devtools storage panels cannot read it
+- **Auto-clear**: Gone on reload or tab close; survives SPA route navigation
 - **Manual clear**: Checkbox watcher clears storage when unchecked
 - **Error handling**: Comprehensive try-catch for storage operations
 
@@ -1647,7 +1648,7 @@ AESEnc.vue/AESDec.vue
   - Cleaned up .gitignore and committed Service Worker changes
 
 - **2025-10-18**: Layout improvements for small screens (commit a3b5812)
-- **Recent**: Updated deployment directory to `./deploy/`
+- **2025**: Deployment directory was `./deploy/` (replaced 2026-11-03 by `dist/` + GitHub Actions Pages deploy)
 - **Recent**: Adopted v-data-table for CSV display in AES components
 
 ### Future Structural Considerations
