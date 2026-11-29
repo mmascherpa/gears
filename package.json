@@ -23,21 +23,21 @@
     "openpgp": "^6.3.1",
     "piexifjs": "^1.0.6",
     "qrcode": "^1.5.4",
-    "vue": "^3.3.11",
+    "vue": "^3.5.46",
     "vue-router": "^4.2.5",
     "vuetify": "^3.4.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
     "@vitejs/plugin-vue": "^4.5.2",
-    "@vitest/coverage-v8": "^4.0.6",
-    "@vitest/ui": "^4.0.6",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
     "@vue/test-utils": "^2.4.6",
     "fake-indexeddb": "^6.2.5",
-    "happy-dom": "^20.0.10",
-    "sharp": "^0.33.2",
-    "vite": "^5.0.10",
+    "happy-dom": "^21.0.4",
+    "sharp": "^0.35.6",
+    "vite": "^5.4.21",
     "vite-plugin-webfont-dl": "^3.11.1",
-    "vitest": "^4.0.6"
+    "vitest": "^4.1.12"
   }
 }
