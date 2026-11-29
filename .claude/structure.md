@@ -49,7 +49,9 @@ src/
 │   ├── MetadataFieldEditor.vue        # Metadata field editor component
 │   ├── MetadataViewer.vue             # Metadata viewer component
 │   ├── PasswordInput.vue              # Password input component
-│   └── TotpDisplay.vue                # TOTP code display with countdown timer (110 lines, NEW)
+│   ├── TotpDisplay.vue                # TOTP code display with countdown timer (110 lines)
+│   ├── CopyButton.vue                 # Copy-to-clipboard icon button with tooltip (reusable)
+│   └── HashResultList.vue             # Per-algorithm digest rows with match marks and copy (File Hash)
 ├── composables/            # Reusable composition functions
 │   ├── useAESWorker.js          # Dual-worker management with auto-switching (200 lines)
 │   ├── useClipboard.js          # Clipboard operations (74 lines)
@@ -61,7 +63,8 @@ src/
 │   ├── useServiceWorkerUpdate.js # Service worker update detection
 │   ├── useSnackbar.js           # Snackbar state management (41 lines)
 │   ├── useTotp.js               # TOTP code generation with countdown timer (180 lines, NEW)
-│   └── useVirtualScroll.js      # Virtual scrolling for large datasets
+│   ├── useVirtualScroll.js      # Virtual scrolling for large datasets
+│   └── useHashWorker.js         # Hash worker lifecycle, progress across files, cancel
 ├── crypto/                 # Encryption provider abstraction layer (Phase 2)
 │   ├── CryptoProvider.js   # Base provider interface and factory (157 lines)
 │   └── providers/          # Concrete provider implementations
@@ -84,7 +87,8 @@ src/
 │   ├── passwordStrength.js  # Entropy-based password strength calculator (294 lines, REFACTORED)
 │   ├── pngMetadataEditor.js # PNG metadata utilities
 │   ├── pngTags.js           # PNG metadata tag definitions
-│   └── totp.js              # TOTP code generation utilities (185 lines)
+│   ├── totp.js              # TOTP code generation utilities (185 lines)
+│   └── hashing.js           # Chunked MD5/SHA-1/SHA-256/SHA-512 (hash-wasm), checksum list parse/format/verify
 ├── views/                  # Tool page components (ALL PAGES MOVED HERE)
 │   ├── About.vue            # About page (178 lines)
 │   ├── Decrypt.vue          # Multi-algorithm decryption (jsAesCrypt/WebCrypto/Age/OpenPGP) (750 lines)
@@ -92,12 +96,14 @@ src/
 │   ├── Base64Decode.vue     # Base64 decoder page (226 lines)
 │   ├── Base64Encode.vue     # Base64 encoder page (252 lines)
 │   ├── HexViewer.vue        # Binary file hex viewer (689 lines)
+│   ├── FileHash.vue         # File/text hashing, checksum verification and SHA256SUMS export
 │   ├── Home.vue             # Landing page with tool grid (121 lines)
 │   ├── MetadataEditor.vue   # Image metadata editor (947 lines)
 │   ├── PasswordGenerator.vue # Password/passphrase generator with dual mode (520 lines, ENHANCED)
 │   └── PasswordManager.vue   # Password vault manager (750 lines)
 ├── workers/                # ES Module Web Workers (NEW)
 │   ├── cryptoWorker.js     # Modern crypto worker with WASM support (175 lines)
+│   ├── hashWorker.js       # File hashing worker (HASH / PROGRESS / DONE messages)
 │   └── providers/          # ES module provider implementations
 │       ├── AgeWorkerProvider.js        # Age encryption via rage-wasm (200 lines)
 │       ├── JsAesCryptWorkerProvider.js # Fallback jsAesCrypt (not used, 175 lines)
@@ -144,6 +150,10 @@ src/
 - **utils/passwordStrength.js** (294 lines) - Entropy-based password strength calculation with actionable suggestions
 - **utils/passwordGenerator.js** (127 lines) - Cryptographically secure random password generation
 - **utils/passphraseGenerator.js** (216 lines) - Diceware passphrase generation with EFF word list
+- **views/FileHash.vue** - File Hash tool (`/file-hash`): text hashing (debounced, main thread), multi-file hashing in `hashWorker.js` with progress and cancel, verification of a pasted hash or opened SHA256SUMS/BSD list (auto-enables the needed algorithm), identical-file detection, and GNU-format checksum list download. Persists only the algorithm choice (`usePreferences('file-hash')`)
+- **utils/hashing.js** - Algorithm registry (`HASH_ALGORITHMS`), `hashBlob` (4 MB chunks, one pass for all algorithms), `hashText`, `parseChecksumList` (bare, GNU, BSD, escaped names), `formatChecksumList` (sha256sum-compatible), `verifyChecksums`, `findIdenticalFiles`
+- **composables/useHashWorker.js** - Same shape as `useCryptoWorker` (callbacks, `isLoading`, terminate on unmount) plus `progress`/`progressPercent` and `cancel`
+- **components/CopyButton.vue**, **components/HashResultList.vue** - see Reusable UI in CLAUDE.md
 - **utils/storagePersistence.js** (55 lines) - `navigator.storage.persist()` wrapper; the Password Manager requests persistent storage so the browser does not evict the vault
 
 ### Public Directory (`/public/`)

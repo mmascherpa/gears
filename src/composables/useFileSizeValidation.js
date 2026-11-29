@@ -33,7 +33,7 @@
  * };
  */
 import { ref } from 'vue';
-import { validateFileSize } from '@/utils/fileSizeValidator';
+import { FILE_SIZE_LIMITS, formatFileSize, validateFileSize } from '@/utils/fileSizeValidator';
 
 export function useFileSizeValidation() {
   const isFileSizeValid = ref(true);
@@ -87,6 +87,54 @@ export function useFileSizeValidation() {
     return { isValid: true };
   };
 
+  /**
+   * Validate several files (multiple selection). Files over the size limit are
+   * rejected and named in fileSizeError; the others are returned as validFiles.
+   * @param {File[]} files - Files to validate
+   * @returns {Object} Validation result
+   * @returns {File[]} validFiles - Files within the size limit
+   * @returns {File[]} rejectedFiles - Files over the size limit
+   * @returns {boolean} hasWarning - Whether any valid file warrants a warning
+   */
+  const handleFilesSelection = (files) => {
+    clearFileValidation();
+
+    const validFiles = [];
+    const rejectedFiles = [];
+    const warnings = [];
+    for (const file of files || []) {
+      const validation = validateFileSize(file);
+      if (!validation.isValid) {
+        rejectedFiles.push(file);
+      } else {
+        validFiles.push(file);
+        if (validation.hasWarning) warnings.push(file);
+      }
+    }
+
+    if (validFiles.length > 0) {
+      const totalSize = validFiles.reduce((sum, file) => sum + file.size, 0);
+      const count = validFiles.length === 1 ? '1 file' : `${validFiles.length} files`;
+      fileSizeHint.value = `${count}: ${formatFileSize(totalSize)}`;
+    }
+
+    if (rejectedFiles.length > 0) {
+      const names = rejectedFiles.map((file) => `${file.name} (${formatFileSize(file.size)})`).join(', ');
+      const verb = rejectedFiles.length === 1 ? 'was' : 'were';
+      fileSizeError.value = `${names} ${verb} not added: the maximum file size is ${formatFileSize(FILE_SIZE_LIMITS.MAX_SIZE)}.`;
+    }
+
+    if (warnings.length > 0) {
+      showFileSizeWarning.value = true;
+      fileSizeWarningMessage.value = warnings.length === 1
+        ? validateFileSize(warnings[0]).message
+        : `${warnings.length} large files selected. Processing may take longer than usual.`;
+    }
+
+    isFileSizeValid.value = validFiles.length > 0 || rejectedFiles.length === 0;
+    return { validFiles, rejectedFiles, hasWarning: warnings.length > 0 };
+  };
+
   return {
     isFileSizeValid,
     showFileSizeWarning,
@@ -94,6 +142,7 @@ export function useFileSizeValidation() {
     fileSizeError,
     fileSizeHint,
     clearFileValidation,
-    handleFileSelection
+    handleFileSelection,
+    handleFilesSelection
   };
 }

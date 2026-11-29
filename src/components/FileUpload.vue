@@ -13,6 +13,8 @@
       :hint="computedHint"
       :persistent-hint="persistentHint"
       :disabled="disabled"
+      :multiple="multiple"
+      :chips="multiple"
       clearable
       :show-size="false"
       class="file-upload">
@@ -74,6 +76,10 @@
  *   @update:model-value="loadFile"
  *   @validation-change="handleValidation"
  * />
+ *
+ * @example
+ * <!-- Several files (v-model is an array; files over the size limit are left out) -->
+ * <FileUpload v-model="files" multiple label="Select one or more files" />
  *
  * @example
  * <!-- Dynamic label with file info -->
@@ -138,6 +144,14 @@ export default {
     disabled: {
       type: Boolean,
       default: false
+    },
+    /**
+     * Allow selecting several files. v-model is then an array of files;
+     * files over the size limit are left out and named in the error alert.
+     */
+    multiple: {
+      type: Boolean,
+      default: false
     }
   },
   emits: ['update:modelValue', 'validation-change', 'clear'],
@@ -150,6 +164,7 @@ export default {
       isFileSizeValid,
       showFileSizeWarning,
       handleFileSelection,
+      handleFilesSelection,
       clearFileValidation
     } = useFileSizeValidation();
 
@@ -170,6 +185,7 @@ export default {
      * v-file-input expects an array, but we emit a single File to parent
      */
     const fileInputValue = computed(() => {
+      if (Array.isArray(props.modelValue)) return props.modelValue;
       return props.modelValue ? [props.modelValue] : [];
     });
 
@@ -178,6 +194,18 @@ export default {
      * v-file-input emits an array of files, we extract the first one
      */
     const handleFileChange = (files) => {
+      if (props.multiple) {
+        const selected = Array.isArray(files) ? files : (files ? [files] : []);
+        const { validFiles, hasWarning } = handleFilesSelection(selected);
+        emit('update:modelValue', validFiles);
+        emit('validation-change', {
+          isValid: isFileSizeValid.value,
+          hasError: !!fileSizeError.value,
+          hasWarning
+        });
+        return;
+      }
+
       // v-file-input returns an array, extract first file
       const file = Array.isArray(files) && files.length > 0 ? files[0] : null;
 
@@ -210,7 +238,7 @@ export default {
      */
     const handleClear = () => {
       clearFileValidation();
-      emit('update:modelValue', null);
+      emit('update:modelValue', props.multiple ? [] : null);
       emit('clear');
     };
 
