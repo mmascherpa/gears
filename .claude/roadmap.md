@@ -716,7 +716,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
     - ✅ Progress bar and cancel; identical files flagged
     - ✅ Verify a pasted hash (algorithm detected by length and turned on) or a checksum list (pasted or opened; GNU and BSD formats)
     - ✅ Download MD5SUMS/SHA1SUMS/SHA256SUMS/SHA512SUMS that pass `*sum --check`
-    - ✅ 84 unit tests, 18 E2E tests, 12 coreutils interop tests
+    - ✅ 93 unit tests, 18 E2E tests, 12 coreutils interop tests
   - **Library decision**: hash-wasm 4.13.0 (pinned). Measured in Node 22 on 256 MB: SHA-256 257 MB/s vs 117 MB/s for @noble/hashes; WebCrypto is faster for SHA-2 but needs the whole file in memory, has no MD5 and cannot report progress. hash-wasm is not independently audited; correctness is covered by known-answer tests and coreutils interop
   - **Limit**: the app-wide 200 MB file limit applies (user decision 2026-11-29). Hashing is chunked, so lifting it for this tool alone would let it verify multi-GB OS images
   - **Not built** (remaining scope below): byte-by-byte / text diff (see Phase 7 File Comparison), hash history (privacy), roundtrip button from Decrypt, SHA-3/BLAKE3 (one entry each in `HASH_ALGORITHMS`)
@@ -980,7 +980,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
 
-**Test suite (2026-11-29)**: 1,479 unit tests in 50 files, all passing; ~38% line coverage over all of `src/`, enforced as a CI floor (37/30/23/37). 160 E2E tests in 13 files: all pass in CI, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
+**Test suite (2026-11-29)**: 1,488 unit tests in 50 files, all passing; ~38% line coverage over all of `src/`, enforced as a CI floor (37/30/23/37). 160 E2E tests in 13 files: all pass in CI, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
 
 ---
 
@@ -1318,7 +1318,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - New reusable pieces: `CopyButton`, `HashResultList`, `useHashWorker`, `src/utils/hashing.js`, `src/workers/hashWorker.js`; `FileUpload` gained `multiple` and `useFileSizeValidation` gained `handleFilesSelection`
   - Reused: ToolPageHeader, LearnMorePanel, EducationalAlert, TextInputWithActions, SharedSnackbar/useSnackbar, useClipboard, useDebounce, usePreferences, downloadFile, formatFileSize
   - Dependency: hash-wasm 4.13.0 (MIT), pinned exactly; ~50 KB worker chunk and ~26 KB gzipped page chunk, both lazy-loaded
-  - Tests: +84 unit (known-answer vectors, chunk boundaries, list parsing/escaping, worker protocol, components), +18 E2E, +12 coreutils interop; coverage floor raised to 37/30/23/37
+  - Tests: +93 unit (known-answer vectors, chunk boundaries, list parsing/escaping, worker protocol, components, CopyButton fit against each existing copy button), +18 E2E, +12 coreutils interop; coverage floor raised to 37/30/23/37
 
 ### Key Insights (2025-11 audit; see "Next Immediate Steps" for the 2026-11-29 reassessment)
 - **Exceptional test coverage**: 423 passing tests with 95.45% coverage at the time (now 1,337 tests at ~76%)
