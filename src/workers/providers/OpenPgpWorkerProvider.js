@@ -8,8 +8,8 @@
  * File Format: Standard OpenPGP message format (.gpg files),
  * v4 SKESK + SEIPDv1 (AES-256 CFB with MDC integrity protection).
  * Compatible with GnuPG: decrypt with `gpg -d file.gpg`, and reads
- * `gpg -c` output (CFB+MDC variant; GnuPG's proprietary OCB mode is
- * not part of the OpenPGP standard and cannot be read in the browser)
+ * `gpg -c` output in both CFB+MDC and GnuPG 2.3+'s OCB (LibrePGP AEAD)
+ * modes; verified against real gpg output in tests/unit/interop/
  */
 
 export class OpenPgpWorkerProvider {
@@ -139,14 +139,15 @@ export class OpenPgpWorkerProvider {
       };
     }
 
-    // GnuPG 2.3+ can emit its proprietary OCB packet for `gpg -c`,
-    // which the OpenPGP standard (and this app) does not support
+    // Fallback for packet types OpenPGP.js cannot parse. GnuPG's OCB mode is
+    // readable (see tests/unit/interop/), but --rfc4880 remains the most
+    // portable re-encryption advice for anything else
     if (lowerError.includes('no encrypted data found') ||
         (lowerError.includes('unsupported') && lowerError.includes('packet'))) {
       return {
         code: 'UNSUPPORTED_AEAD',
         message: errorMessage,
-        userMessage: '❌ This file may use GnuPG\'s OCB encryption mode, which browsers cannot read. Re-encrypt it with: gpg --rfc4880 -c yourfile'
+        userMessage: '❌ This file uses an OpenPGP format this app cannot read. Re-encrypt it in the standard format with: gpg --rfc4880 -c yourfile'
       };
     }
 
