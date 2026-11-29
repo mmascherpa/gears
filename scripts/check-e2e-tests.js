@@ -33,6 +33,11 @@ const RULES = [
     message: 'Empty catch blocks hide failures; remove the try/catch',
   },
   {
+    id: 'no-tautology',
+    pattern: /expect\(\s*(true|1|!0)\s*\)\.(toBeTruthy|toBe\(\s*true\s*\))|typeof [^)]*\)\.toBe\(\s*['"]boolean['"]/,
+    message: 'This assertion can never fail; assert the actual behaviour',
+  },
+  {
     id: 'no-wait-for-timeout',
     pattern: /\bwaitForTimeout\(/,
     message: 'Fixed sleeps are slow and flaky; wait for a condition with expect(...) instead',
