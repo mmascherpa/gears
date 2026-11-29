@@ -75,7 +75,7 @@ test.describe('Offline PWA Functionality', () => {
 
   test('should perform encryption offline', async ({ page }) => {
     // Load page online first to cache
-    await page.goto('/#/aes-encrypt');
+    await page.goto('/#/encrypt');
     await page.waitForLoadState('networkidle');
 
     // Go offline
@@ -118,7 +118,7 @@ test.describe('Offline PWA Functionality', () => {
     const password = 'OfflineDecrypt123!';
 
     // Encrypt while online
-    await page.goto('/#/aes-encrypt');
+    await page.goto('/#/encrypt');
     await page.waitForLoadState('networkidle');
 
     const textInput = page.locator('textarea').first();
@@ -136,7 +136,7 @@ test.describe('Offline PWA Functionality', () => {
     expect(encrypted).toBeTruthy();
 
     // Navigate to decrypt page while still online
-    await page.goto('/#/aes-decrypt');
+    await page.goto('/#/decrypt');
     await page.waitForLoadState('networkidle');
 
     // Wait for Vue app to fully mount
@@ -192,8 +192,8 @@ test.describe('Offline PWA Functionality', () => {
       '/#/',
       '/#/base64-encode',
       '/#/base64-decode',
-      '/#/aes-encrypt',
-      '/#/aes-decrypt',
+      '/#/encrypt',
+      '/#/decrypt',
       '/#/password-generator',
       '/#/about'
     ];
@@ -222,7 +222,7 @@ test.describe('Offline PWA Functionality', () => {
   });
 
   test('should have web worker cached for crypto operations', async ({ page }) => {
-    await page.goto('/#/aes-encrypt');
+    await page.goto('/#/encrypt');
     await page.waitForLoadState('networkidle');
 
     // Check if worker script is cached

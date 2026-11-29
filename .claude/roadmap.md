@@ -32,7 +32,8 @@ This file tracks feature planning, completed work, and future development priori
 - ⚠️ GnuPG 2.3+ installations that default to GnuPG's proprietary OCB mode produce symmetric files OpenPGP.js cannot decrypt in-browser; workaround (`gpg --rfc4880 -c`) is surfaced in the UI error message and Learn More panels
 
 ### Technical Debt (verified 2026-11-29)
-- 📝 **E2E suite is red**: 22 of 110 Playwright tests fail locally (80 pass, 8 skipped), mostly locator timeouts from selectors that no longer match the UI; CI runs E2E with `continue-on-error`, so failures don't block deploys
+- 📝 **8 E2E tests are skipped** (`test.skip`) for timing issues (drawer/home navigation, offline decryption, data interpretation, clipboard); revisit
+- 📝 **Many older E2E tests guard assertions behind `if (isVisible)`**, so they pass without asserting anything when the UI changes. QR, theme and session suites were rewritten (2026-11-29); base64, encryption-text, offline-pwa and password-generator still use the pattern
 - 📝 **Unit coverage has fallen to ~76% lines / 66% branches** (from 95.45%) as Password Manager, Hex Viewer, Metadata Editor and OpenPGP landed; the documented ">95%" rule is not enforced in CI
 - 📝 Several very large view components (MetadataEditor.vue ~1,350 lines, HexViewer.vue ~1,130, Decrypt.vue ~950) are candidates for splitting into composables/components
 - 📝 No TypeScript for type safety
@@ -535,7 +536,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - ✅ Source pushed to github.com/mmascherpa/gears.slurm.it; Pages deploys `dist/` via GitHub Actions (2026-11-03)
   - **Benefit**: Prevent broken builds, automated deployment, confidence in releases
   - **ROI**: Extremely high - catches bugs before production
-  - **Workflow**: Build (unit tests + build) → Deploy; E2E and Lighthouse run alongside, non-blocking
+  - **Workflow**: Build (unit tests + build) → E2E → Deploy; Lighthouse runs alongside, non-blocking
 
 - [x] **E2E Tests with Playwright** (6-8 hours) - Priority 1 🔥 **MOVED FROM PHASE 5**
   - ✅ Install and configure Playwright with production settings
@@ -547,7 +548,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - ✅ Test session password manager (3 tests)
   - ✅ Run in CI/CD pipeline (E2E stage in workflow)
   - **Coverage**: 47 E2E tests across 5 suites at completion; since grown to 110 tests across 10 suites (added Age, OpenPGP, Hex Viewer, Metadata Editor, QR code)
-  - **Health (2026-11-29)**: 80 pass, 22 fail, 8 skipped locally; failures are concentrated in QR code (9), Hex Viewer (4), password validation on encrypt/decrypt (4), Password Session Manager (3), offline encryption (1) and theme switching (1). Stage is non-blocking in CI until fixed
+  - **Health (2026-11-29)**: 22 failures fixed (stale routes `/qr-code` and `/aes-encrypt`, byte-span text matching in Hex Viewer, ambiguous button locators, a theme menu that no longer exists). QR, theme and Password Session suites rewritten with real assertions; session tests now assert the in-memory design (password never in browser storage, cleared on reload). Now 112 tests: 104 pass, 8 skipped. E2E is blocking and gates deploys
   - **Benefit**: Test real user workflows, catch integration bugs
   - **Critical Gap Filled**: Now have full end-to-end testing
 
@@ -571,7 +572,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - **Trigger Events**: PR, push to main, manual dispatch
 - **Stage 1 (Build)**: Unit tests + production build into `dist/` + Pages artifact upload
 - **Stage 2 (Deploy)**: `actions/deploy-pages` to gears.slurm.it (main branch only)
-- **Stage 3 (E2E)**: Playwright tests with 2 retries in CI (non-blocking until pre-existing failures are fixed)
+- **Stage 3 (E2E)**: Playwright tests with 2 retries in CI; blocking, and deploy `needs` it
 - **Stage 4 (PWA Quality)**: Lighthouse CI (main branch only, non-blocking)
 
 **Playwright Configuration**:
@@ -962,14 +963,14 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - Phase 5 (Testing): ✅ 100% (4/4)
 - Phase 6 (Additional UX): 🔄 43% (3/7)
 - Phase 7 (New Tool Features): 🔄 17% (2/12)
-- Phase 8 (DevOps & QA): 🔄 75% (3/4; error tracking deferred). E2E stage is red and non-blocking
+- Phase 8 (DevOps & QA): 🔄 75% (3/4; error tracking deferred). E2E green and blocking
 - Phase 9 (Modern UX Polish): 🔄 20% (1/5; auto dark mode)
 - Phase 10 (Privacy & Forensics): 🔄 22% (2/9; Hex Viewer, Metadata Editor core)
 - Phase 11 (TypeScript): 0% (0/3)
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
 
-**Test suite (2026-11-29)**: 1,337 unit tests in 40 files, all passing; ~76% line coverage. 110 E2E tests: 80 pass, 22 fail, 8 skipped.
+**Test suite (2026-11-29)**: 1,337 unit tests in 40 files, all passing; ~76% line coverage. 112 E2E tests: 104 pass, 8 skipped.
 
 ---
 
@@ -978,7 +979,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 **Recommended order (reassessed 2026-11-29)**. Rationale: this is a crypto and password tool, so a silent regression can lose user data. Restore the quality gates before adding surface area, then fix the data-durability and trust gaps, then add features.
 
 **Tier 1: Restore quality gates (≈1-2 days)**
-1. **Fix the 22 failing E2E tests** and remove `continue-on-error` so E2E blocks deploys
+1. ~~**Fix the 22 failing E2E tests** and make E2E block deploys~~ ✅ Done 2026-11-29. Follow-up: remove `if (isVisible)` guards from the remaining older specs and revisit the 8 skipped tests
 2. **Coverage floor in CI**: set Vitest thresholds at the current level (~75%) and ratchet up; the documented 95% rule is currently unenforced
 3. **Cross-tool interoperability tests**: fixtures produced by the `age`, `gpg -c` and AES Crypt CLIs decrypt in-app, and the reverse. Compatibility is the core promise and has no automated check against the real tools
 

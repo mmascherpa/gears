@@ -33,6 +33,14 @@ function createBinaryTestFile(filename, content) {
   return filepath;
 }
 
+// Each byte renders as its own .hex-byte span (spacing is CSS), so read the
+// bytes individually instead of matching a space-separated string.
+// Padding cells at the end of a short row are blank and are dropped.
+async function firstRowBytes(page) {
+  const bytes = await page.locator('.hex-row').first().locator('.hex-byte').allTextContents();
+  return bytes.map(b => b.trim()).filter(Boolean);
+}
+
 test.describe('Hex Viewer', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/#/hex-viewer');
@@ -65,7 +73,9 @@ test.describe('Hex Viewer', () => {
     await expect(page.locator('.hex-scroll-container')).toBeVisible();
 
     // Verify hex content (H=48, e=65, l=6C, l=6C, o=6F)
-    await expect(page.locator('.hex-data').first()).toContainText('48 65 6C 6C 6F');
+    await expect.poll(() => firstRowBytes(page)).toEqual(
+      ['48', '65', '6C', '6C', '6F', '20', '57', '6F', '72', '6C', '64', '21']
+    );
 
     // Verify ASCII display
     await expect(page.locator('.hex-ascii').first()).toContainText('Hello World!');
@@ -105,7 +115,9 @@ test.describe('Hex Viewer', () => {
     await expect(page.locator('.hex-offset').first()).toContainText('0000000000');
 
     // Toggle back to hex
-    await page.getByRole('button', { name: 'Hex' }).click();
+    // Scope to the offset toggle: another control on the page is also named "Hex"
+    const offsetToggle = page.locator('.v-btn-toggle').filter({ has: page.getByRole('button', { name: 'Dec' }) });
+    await offsetToggle.getByRole('button', { name: 'Hex' }).click();
     await page.waitForTimeout(300);
 
     await expect(page.locator('.hex-offset').first()).toContainText('00000000');
@@ -365,8 +377,7 @@ test.describe('Hex Viewer', () => {
     await page.waitForTimeout(500);
 
     // Verify hex: A=41, B=42, C=43, 1=31, 2=32, 3=33
-    const hexData = page.locator('.hex-data').first();
-    await expect(hexData).toContainText('41 42 43 31 32 33');
+    await expect.poll(() => firstRowBytes(page)).toEqual(['41', '42', '43', '31', '32', '33']);
 
     // Verify ASCII
     const asciiData = page.locator('.hex-ascii').first();
@@ -383,7 +394,7 @@ test.describe('Hex Viewer', () => {
     await page.waitForTimeout(500);
 
     // Verify hex display
-    await expect(page.locator('.hex-data').first()).toContainText('00 01 09 0A 41');
+    await expect.poll(() => firstRowBytes(page)).toEqual(['00', '01', '09', '0A', '41']);
 
     // ASCII should show placeholders for non-printable, and 'A' for 0x41
     const asciiData = page.locator('.hex-ascii').first();

@@ -91,7 +91,7 @@ test.describe('AES File Encryption/Decryption', () => {
     await page.waitForTimeout(500);
 
     // Find and click encrypt button
-    const encryptButton = page.locator('button:has-text("Encrypt")').first();
+    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
 
     // Wait for button to be visible
     await encryptButton.waitFor({ state: 'visible', timeout: 5000 });
@@ -138,8 +138,8 @@ test.describe('AES File Encryption/Decryption', () => {
     const errorVisible = await errorMessage.isVisible().catch(() => false);
 
     // Or check if encrypt button is disabled
-    const encryptButton = page.locator('button:has-text("Encrypt")');
-    const isDisabled = await encryptButton.isDisabled().catch(() => false);
+    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
+    const isDisabled = await encryptButton.isDisabled();
 
     expect(errorVisible || isDisabled).toBeTruthy();
   });
@@ -159,8 +159,8 @@ test.describe('AES File Encryption/Decryption', () => {
     // Don't enter password
 
     // Find encrypt button
-    const encryptButton = page.locator('button:has-text("Encrypt")').first();
-    const isDisabled = await encryptButton.isDisabled().catch(() => false);
+    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
+    const isDisabled = await encryptButton.isDisabled();
 
     // Button should be disabled without password
     expect(isDisabled).toBeTruthy();
@@ -240,7 +240,7 @@ test.describe('AES File Encryption/Decryption', () => {
     await page.waitForTimeout(500);
 
     // Should handle file normally - check for encrypt button being enabled
-    const encryptButton = page.locator('button:has-text("Encrypt")').first();
+    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
     const isDisabled = await encryptButton.isDisabled().catch(() => true);
     expect(!isDisabled).toBeTruthy();
   });
@@ -271,7 +271,7 @@ test.describe('AES File Decryption', () => {
     const errorVisible = await errorElement.isVisible().catch(() => false);
 
     // Error might not appear until decrypt button is clicked
-    const decryptButton = page.locator('button:has-text("Decrypt")').first();
+    const decryptButton = page.getByRole('button', { name: 'Decrypt', exact: true });
     if (await decryptButton.isVisible()) {
       await decryptButton.click();
       await page.waitForTimeout(1000);
@@ -296,8 +296,8 @@ test.describe('AES File Decryption', () => {
     // Don't enter password
 
     // Find decrypt button
-    const decryptButton = page.locator('button:has-text("Decrypt")').first();
-    const isDisabled = await decryptButton.isDisabled().catch(() => false);
+    const decryptButton = page.getByRole('button', { name: 'Decrypt', exact: true });
+    const isDisabled = await decryptButton.isDisabled();
 
     // Button should be disabled without password
     expect(isDisabled).toBeTruthy();

@@ -32,7 +32,7 @@ Privacy-first cryptography tools in your browser. 100% client-side with full off
 - **Frontend**: Vue 3 + Vuetify 3 + Vite
 - **Encryption**: AES-256 (jsAesCrypt, Web Crypto API) + Age (rage-wasm)
 - **PWA**: Service Worker with cache-first strategy
-- **Testing**: Vitest (unit, 1,337 tests) + Playwright (E2E, 110 tests)
+- **Testing**: Vitest (unit, 1,337 tests) + Playwright (E2E, 112 tests)
 - **Deployment**: GitHub Actions to GitHub Pages on every push to `main`
 
 ## Getting Started
@@ -273,7 +273,7 @@ See [.claude/CODING-STANDARDS.md](.claude/CODING-STANDARDS.md)
 
 - **Phase**: 1-5 complete; 6-10 in progress (see roadmap)
 - **Code Coverage**: ~76% lines
-- **Test Count**: 1,447 (1,337 unit + 110 E2E; 22 E2E tests currently failing, non-blocking in CI)
+- **Test Count**: 1,449 (1,337 unit + 112 E2E; E2E gates deploys)
 - **Production Ready**: Yes ✅
 
 See [.claude/roadmap.md](.claude/roadmap.md) for detailed feature planning and progress.

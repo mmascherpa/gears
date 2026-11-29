@@ -1,294 +1,147 @@
 import { test, expect } from '@playwright/test';
 
+const qrImage = (page) => page.getByRole('img', { name: 'Generated QR Code' });
+
+/** Open a Vuetify v-select by its label and pick an option by its title. */
+async function choose(page, selectLabel, optionTitle) {
+  await page.locator('.v-select').filter({ hasText: selectLabel }).click();
+  await page.getByRole('option', { name: optionTitle }).click();
+}
+
 test.describe('QR Code Generator', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/#/qr-code');
+    await page.goto('/#/qr-code-generator');
     await page.waitForLoadState('networkidle');
   });
 
   test.describe('Plain Text QR Code', () => {
     test('should generate QR code from plain text', async ({ page }) => {
-      // Select text type (should be default)
-      const typeSelect = page.locator('[data-testid="qr-type-select"]').first();
-      if (await typeSelect.isVisible()) {
-        await typeSelect.click();
-        await page.locator('.v-list-item:has-text("Text")').click();
-      }
+      await page.getByLabel('Text or URL').fill('Hello World');
 
-      // Enter text
-      const textInput = page.locator('textarea').first();
-      await textInput.fill('Hello World');
-
-      await page.waitForTimeout(500);
-
-      // QR code image should be visible
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      await expect(qrImage).toBeVisible({ timeout: 5000 });
+      await expect(qrImage(page)).toBeVisible();
+      await expect(qrImage(page)).toHaveAttribute('src', /^data:image\/png;base64,/);
     });
 
     test('should update QR code when text changes', async ({ page }) => {
-      const textInput = page.locator('textarea').first();
+      const textInput = page.getByLabel('Text or URL');
 
-      // Enter initial text
       await textInput.fill('First text');
-      await page.waitForTimeout(600);
+      await expect(qrImage(page)).toBeVisible();
+      const firstSrc = await qrImage(page).getAttribute('src');
 
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      const firstSrc = await qrImage.getAttribute('src').catch(() => null);
-
-      // Change text
-      await textInput.clear();
       await textInput.fill('Second text');
-      await page.waitForTimeout(600);
-
-      const secondSrc = await qrImage.getAttribute('src').catch(() => null);
-
-      // QR code should have changed
-      if (firstSrc && secondSrc) {
-        expect(firstSrc).not.toBe(secondSrc);
-      }
+      await expect(qrImage(page)).not.toHaveAttribute('src', firstSrc);
     });
 
     test('should handle URL text', async ({ page }) => {
-      const textInput = page.locator('textarea').first();
-      await textInput.fill('https://example.com/path?query=value');
+      await page.getByLabel('Text or URL').fill('https://example.com/path?query=value');
 
-      await page.waitForTimeout(500);
-
-      // QR code should be generated
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      await expect(qrImage).toBeVisible({ timeout: 5000 });
+      await expect(qrImage(page)).toBeVisible();
     });
   });
 
   test.describe('WiFi QR Code', () => {
     test('should generate WiFi QR code with WPA security', async ({ page }) => {
-      // Select WiFi type
-      const typeSelect = page.locator('[data-testid="qr-type-select"]').first();
-      if (await typeSelect.isVisible()) {
-        await typeSelect.click();
-        await page.locator('.v-list-item:has-text("WiFi")').click();
-        await page.waitForTimeout(300);
-      }
+      await choose(page, 'QR Code Type', 'WiFi Network');
 
-      // Fill WiFi fields
-      const ssidInput = page.locator('input[label*="SSID"], input[placeholder*="SSID"], [data-testid="wifi-ssid"]').first();
-      const passwordInput = page.locator('input[type="password"]').first();
+      await page.getByLabel('Network Name (SSID)').fill('TestNetwork');
+      await page.getByLabel('Password', { exact: true }).fill('password123');
 
-      await ssidInput.fill('TestNetwork');
-      await passwordInput.fill('password123');
-
-      await page.waitForTimeout(500);
-
-      // QR code should be visible
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      const isVisible = await qrImage.isVisible().catch(() => false);
-
-      // WiFi form might need all required fields
-      if (isVisible) {
-        expect(isVisible).toBe(true);
-      }
+      await expect(qrImage(page)).toBeVisible();
     });
 
     test('should allow selecting security type', async ({ page }) => {
-      // Select WiFi type
-      const typeSelect = page.locator('[data-testid="qr-type-select"]').first();
-      if (await typeSelect.isVisible()) {
-        await typeSelect.click();
-        await page.locator('.v-list-item:has-text("WiFi")').click();
-        await page.waitForTimeout(300);
-      }
+      await choose(page, 'QR Code Type', 'WiFi Network');
 
-      // Look for security type selector
-      const securitySelect = page.locator('[data-testid="wifi-security"], .v-select:has-text("Security")').first();
-      const isVisible = await securitySelect.isVisible().catch(() => false);
-
-      // Security type selector should be present for WiFi
-      if (isVisible) {
-        await securitySelect.click();
-        const wpaOption = page.locator('.v-list-item:has-text("WPA")');
-        await expect(wpaOption).toBeVisible();
-      }
+      await page.locator('.v-select').filter({ hasText: 'Security Type' }).click();
+      await expect(page.getByRole('option', { name: 'WPA/WPA2' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'WEP' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'No Password' })).toBeVisible();
     });
   });
 
   test.describe('vCard QR Code', () => {
     test('should generate vCard QR code with contact info', async ({ page }) => {
-      // Select vCard type
-      const typeSelect = page.locator('[data-testid="qr-type-select"]').first();
-      if (await typeSelect.isVisible()) {
-        await typeSelect.click();
-        await page.locator('.v-list-item:has-text("vCard"), .v-list-item:has-text("Contact")').click();
-        await page.waitForTimeout(300);
-      }
+      await choose(page, 'QR Code Type', 'Contact (vCard)');
 
-      // Fill contact fields
-      const nameInput = page.locator('input[placeholder*="Name"], [data-testid="vcard-name"]').first();
-      if (await nameInput.isVisible()) {
-        await nameInput.fill('John Doe');
+      await page.getByLabel('Full Name').fill('John Doe');
+      await page.getByLabel('Phone Number').fill('+1 555 0100');
 
-        await page.waitForTimeout(500);
-
-        // QR code should be visible
-        const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-        const isVisible = await qrImage.isVisible().catch(() => false);
-
-        if (isVisible) {
-          expect(isVisible).toBe(true);
-        }
-      }
+      await expect(qrImage(page)).toBeVisible();
     });
   });
 
   test.describe('Email QR Code', () => {
     test('should generate email QR code', async ({ page }) => {
-      // Select Email type
-      const typeSelect = page.locator('[data-testid="qr-type-select"]').first();
-      if (await typeSelect.isVisible()) {
-        await typeSelect.click();
-        await page.locator('.v-list-item:has-text("Email")').click();
-        await page.waitForTimeout(300);
-      }
+      await choose(page, 'QR Code Type', 'Email');
 
-      // Fill email field
-      const emailInput = page.locator('input[type="email"], input[placeholder*="email"], [data-testid="email-to"]').first();
-      if (await emailInput.isVisible()) {
-        await emailInput.fill('test@example.com');
+      await page.getByLabel('Recipient Email').fill('test@example.com');
 
-        await page.waitForTimeout(500);
-
-        // QR code should be visible
-        const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-        const isVisible = await qrImage.isVisible().catch(() => false);
-
-        if (isVisible) {
-          expect(isVisible).toBe(true);
-        }
-      }
+      await expect(qrImage(page)).toBeVisible();
     });
   });
 
   test.describe('QR Code Actions', () => {
     test('should download QR code as PNG', async ({ page }) => {
-      // Generate a QR code first
-      const textInput = page.locator('textarea').first();
-      await textInput.fill('Download test');
+      await page.getByLabel('Text or URL').fill('Download test');
+      await expect(qrImage(page)).toBeVisible();
 
-      await page.waitForTimeout(500);
+      const downloadPromise = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download PNG' }).click();
+      const download = await downloadPromise;
 
-      // Wait for QR code to generate
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      await qrImage.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
-
-      // Find and click download button
-      const downloadButton = page.locator('button:has-text("Download"), [data-testid="download-qr"]').first();
-
-      if (await downloadButton.isVisible()) {
-        // Set up download promise
-        const downloadPromise = page.waitForEvent('download', { timeout: 5000 });
-
-        await downloadButton.click();
-
-        try {
-          const download = await downloadPromise;
-          const filename = download.suggestedFilename();
-          expect(filename).toMatch(/\.png$/);
-        } catch {
-          // Download might not trigger in test environment
-        }
-      }
+      expect(download.suggestedFilename()).toBe('qrcode-text.png');
     });
 
     test('should copy QR code to clipboard', async ({ page, context }) => {
-      // Grant clipboard permissions
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 
-      // Generate a QR code first
-      const textInput = page.locator('textarea').first();
-      await textInput.fill('Copy test');
+      await page.getByLabel('Text or URL').fill('Copy test');
+      await expect(qrImage(page)).toBeVisible();
 
-      await page.waitForTimeout(500);
+      await page.getByRole('button', { name: 'Copy Image' }).click();
 
-      // Wait for QR code
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      await qrImage.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
-
-      // Find and click copy button
-      const copyButton = page.locator('button:has-text("Copy"), [data-testid="copy-qr"]').first();
-
-      if (await copyButton.isVisible()) {
-        await copyButton.click();
-
-        // Check for success snackbar
-        const snackbar = page.locator('[role="status"]').first();
-        const snackbarVisible = await snackbar.isVisible().catch(() => false);
-
-        if (snackbarVisible) {
-          const text = await snackbar.textContent();
-          expect(text.toLowerCase()).toMatch(/copied|clipboard|success/);
-        }
-      }
+      await expect(page.getByText('QR code copied to clipboard')).toBeVisible();
     });
   });
 
   test.describe('Error Handling', () => {
-    test('should show error or disable when input is empty', async ({ page }) => {
-      const textInput = page.locator('textarea').first();
+    test('should show an error and no actions when input is cleared', async ({ page }) => {
+      const textInput = page.getByLabel('Text or URL');
+      await textInput.fill('Temporary');
+      await expect(qrImage(page)).toBeVisible();
 
-      // Clear any existing text
       await textInput.clear();
 
-      await page.waitForTimeout(300);
-
-      // QR code should not be visible or should show placeholder
-      const qrImage = page.locator('[data-testid="qr-code-image"], img[alt*="QR"]').first();
-      const isVisible = await qrImage.isVisible().catch(() => false);
-
-      // Either QR is not visible or download button is disabled
-      if (isVisible) {
-        const downloadButton = page.locator('button:has-text("Download"), [data-testid="download-qr"]').first();
-        const isDisabled = await downloadButton.isDisabled().catch(() => false);
-        // May or may not be disabled depending on implementation
-      }
+      await expect(qrImage(page)).toHaveCount(0);
+      // formatPlainText() rejects empty input; the output card shows its message
+      await expect(page.getByText('Text cannot be empty')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Download PNG' })).toHaveCount(0);
     });
   });
 
   test.describe('QR Code Options', () => {
     test('should allow changing QR code size', async ({ page }) => {
-      // Generate a QR code
-      const textInput = page.locator('textarea').first();
-      await textInput.fill('Size test');
+      await page.getByLabel('Text or URL').fill('Size test');
+      await expect(qrImage(page)).toBeVisible();
 
-      await page.waitForTimeout(500);
+      await choose(page, 'Size', '512px (Large)');
 
-      // Look for size slider or input
-      const sizeInput = page.locator('[data-testid="qr-size"], input[label*="Size"], .v-slider').first();
-      const isVisible = await sizeInput.isVisible().catch(() => false);
-
-      if (isVisible) {
-        // Size option should be adjustable
-        expect(isVisible).toBe(true);
-      }
+      await expect
+        .poll(() => qrImage(page).evaluate(img => img.complete ? img.naturalWidth : 0))
+        .toBe(512);
     });
 
     test('should allow changing error correction level', async ({ page }) => {
-      // Generate a QR code
-      const textInput = page.locator('textarea').first();
-      await textInput.fill('Error correction test');
+      await page.getByLabel('Text or URL').fill('Error correction test');
+      await expect(qrImage(page)).toBeVisible();
+      const before = await qrImage(page).getAttribute('src');
 
-      await page.waitForTimeout(500);
+      await page.locator('.v-select').filter({ hasText: 'Error Correction' }).click();
+      await expect(page.getByRole('option')).toHaveCount(4);
+      await page.getByRole('option', { name: 'High (30%)' }).click();
 
-      // Look for error correction selector
-      const ecSelect = page.locator('[data-testid="error-correction"], .v-select:has-text("Error")').first();
-      const isVisible = await ecSelect.isVisible().catch(() => false);
-
-      if (isVisible) {
-        await ecSelect.click();
-        const options = page.locator('.v-list-item');
-        const optionCount = await options.count();
-        // Should have L, M, Q, H options
-        expect(optionCount).toBeGreaterThanOrEqual(4);
-      }
+      await expect(qrImage(page)).not.toHaveAttribute('src', before);
     });
   });
 });

@@ -124,7 +124,7 @@ test.describe('Age Encryption Algorithm', () => {
       await page.waitForTimeout(500);
 
       // Find encrypt button
-      const encryptButton = page.locator('button:has-text("Encrypt")').first();
+      const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
       await encryptButton.waitFor({ state: 'visible', timeout: 5000 });
 
       // Check if button is enabled (Age WASM should be loaded)
@@ -227,8 +227,8 @@ test.describe('Age Encryption Algorithm', () => {
       // Don't enter password
 
       // Find decrypt button
-      const decryptButton = page.locator('button:has-text("Decrypt")').first();
-      const isDisabled = await decryptButton.isDisabled().catch(() => false);
+      const decryptButton = page.getByRole('button', { name: 'Decrypt', exact: true });
+      const isDisabled = await decryptButton.isDisabled();
 
       // Button should be disabled without password
       expect(isDisabled).toBeTruthy();
@@ -264,7 +264,7 @@ test.describe('Age Encryption Algorithm', () => {
       await page.waitForTimeout(500);
 
       // Click decrypt button if enabled
-      const decryptButton = page.locator('button:has-text("Decrypt")').first();
+      const decryptButton = page.getByRole('button', { name: 'Decrypt', exact: true });
       if (await decryptButton.isVisible() && !(await decryptButton.isDisabled())) {
         await decryptButton.click();
         await page.waitForTimeout(2000);

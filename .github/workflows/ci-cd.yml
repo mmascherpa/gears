@@ -52,13 +52,13 @@ jobs:
         with:
           path: dist/
 
-  # Stage 2: Deploy to GitHub Pages (main branch only, after unit tests and build pass)
+  # Stage 2: Deploy to GitHub Pages (main branch only, after unit tests, build and E2E pass)
   deploy:
     runs-on: ubuntu-latest
 
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
 
-    needs: build
+    needs: [build, e2e-tests]
 
     permissions:
       pages: write
@@ -88,14 +88,11 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Commit**: [\`${{ github.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})" >> $GITHUB_STEP_SUMMARY
 
-  # Stage 3: E2E tests (all events). Informational until the pre-existing
-  # failures on main are fixed, so they don't block deploys.
+  # Stage 3: E2E tests (all events). Blocking: a failure stops the deploy.
   e2e-tests:
     runs-on: ubuntu-latest
 
     needs: build
-
-    continue-on-error: true
 
     steps:
       - uses: actions/checkout@v4

@@ -127,8 +127,8 @@ try {
 
 Phases 1-5 complete. Phases 6-10 in progress (UX features, new tools, DevOps, UX polish, privacy tools).
 
-- **Tests**: 1,337 unit tests (Vitest, all passing, ~76% line coverage); 110 E2E tests (Playwright), of which 22 currently fail. E2E is non-blocking in CI until fixed
-- **Next**: fix E2E and make it blocking, add a CI coverage floor, then vault durability (`navigator.storage.persist()`) and the File Hash tool
+- **Tests**: 1,337 unit tests (Vitest, all passing, ~76% line coverage); 112 E2E tests (Playwright; 104 pass, 8 skipped). E2E is blocking in CI: deploys wait for it
+- **Next**: add a CI coverage floor, cross-tool interop tests, then vault durability (`navigator.storage.persist()`) and the File Hash tool
 
 See [roadmap.md](.claude/roadmap.md) for detailed progress and next steps.
 

@@ -135,250 +135,162 @@ test.describe('Password Generator', () => {
   });
 });
 
+// Theme is applied by Vuetify as a v-theme--<name> class on .v-application and
+// persisted under this localStorage key (see src/Slurm.vue)
+const THEME_KEY = 'slurm-theme-preference';
+const themeButton = (page, name) =>
+  page.getByRole('button', { name: `Switch to ${name}` });
+const appRoot = (page) => page.locator('.v-application').first();
+
 test.describe('Theme Switching', () => {
   test('should load with default theme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/#/');
     await page.waitForLoadState('networkidle');
 
-    // Check that the app element exists and is visible
-    const app = page.locator('#app');
-    const isVisible = await app.isVisible().catch(() => false);
+    await expect(appRoot(page)).toHaveClass(/v-theme--default/);
+  });
 
-    // App should be visible
-    expect(isVisible).toBeTruthy();
+  test('should follow the system dark preference on first visit', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/#/');
+    await page.waitForLoadState('networkidle');
 
-    // Check that page has Vuetify theme classes
-    const htmlElement = page.locator('html');
-    const dataTheme = await htmlElement.getAttribute('data-theme').catch(() => null);
-
-    // Either element has class or data-theme attribute
-    expect(isVisible || dataTheme).toBeTruthy();
+    await expect(appRoot(page)).toHaveClass(/v-theme--dark/);
   });
 
   test('should persist theme selection in localStorage', async ({ page }) => {
     await page.goto('/#/');
     await page.waitForLoadState('networkidle');
 
-    // Find theme switcher button/menu
-    const themeButton = page.locator('button[aria-label*="theme"], button:has-text("Theme")').first();
+    await themeButton(page, 'dark theme').click();
 
-    const themeVisible = await themeButton.isVisible().catch(() => false);
+    await expect(appRoot(page)).toHaveClass(/v-theme--dark/);
+    expect(await page.evaluate(key => localStorage.getItem(key), THEME_KEY)).toBe('dark');
 
-    if (themeVisible) {
-      // Click to open theme menu
-      await themeButton.click();
+    await page.reload();
+    await page.waitForLoadState('networkidle');
 
-      await page.waitForTimeout(300);
-
-      // Find and click Dark theme option
-      const darkTheme = page.locator('text=Dark').first();
-      const darkVisible = await darkTheme.isVisible().catch(() => false);
-
-      if (darkVisible) {
-        await darkTheme.click();
-
-        await page.waitForTimeout(500);
-
-        // Reload page
-        await page.reload();
-        await page.waitForLoadState('networkidle');
-
-        // Theme should still be dark
-        // This is verified if localStorage was updated
-        const storageTheme = await page.evaluate(() => localStorage.getItem('theme'));
-        expect(storageTheme).toBeTruthy();
-      }
-    }
+    await expect(appRoot(page)).toHaveClass(/v-theme--dark/);
   });
 
   test('should switch between multiple themes', async ({ page }) => {
     await page.goto('/#/');
     await page.waitForLoadState('networkidle');
 
-    const themeButton = page.locator('button[aria-label*="theme"], button:has-text("Theme")').first();
+    const themes = [
+      { button: 'dark theme', className: 'dark' },
+      { button: 'Slurm retro theme', className: 'crazy' },
+      { button: 'default light theme', className: 'default' }
+    ];
 
-    const themeVisible = await themeButton.isVisible().catch(() => false);
-
-    if (themeVisible) {
-      const themes = ['Default', 'Dark', 'Slurm'];
-
-      for (const theme of themes) {
-        await themeButton.click();
-        await page.waitForTimeout(300);
-
-        const themeOption = page.locator(`text=${theme}`).first();
-        const optionVisible = await themeOption.isVisible().catch(() => false);
-
-        if (optionVisible) {
-          await themeOption.click();
-          await page.waitForTimeout(500);
-
-          // Verify theme was applied
-          const app = page.locator('#app');
-          const classList = await app.getAttribute('class');
-          expect(classList).toBeTruthy();
-        }
-      }
+    for (const { button, className } of themes) {
+      await themeButton(page, button).click();
+      await expect(appRoot(page)).toHaveClass(new RegExp(`v-theme--${className}`));
     }
   });
 
   test('should update colors when theme changes', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/#/');
     await page.waitForLoadState('networkidle');
 
-    const themeButton = page.locator('button[aria-label*="theme"], button:has-text("Theme")').first();
+    const background = () => appRoot(page).evaluate(el => getComputedStyle(el).backgroundColor);
+    const initial = await background();
 
-    const themeVisible = await themeButton.isVisible().catch(() => false);
+    await themeButton(page, 'dark theme').click();
 
-    if (themeVisible) {
-      // Get initial theme color
-      const app = page.locator('#app');
-      const initialBgColor = await app.evaluate((el) =>
-        window.getComputedStyle(el).backgroundColor
-      );
-
-      // Switch to dark theme
-      await themeButton.click();
-      await page.waitForTimeout(300);
-
-      const darkTheme = page.locator('text=Dark').first();
-      const darkVisible = await darkTheme.isVisible().catch(() => false);
-
-      if (darkVisible) {
-        await darkTheme.click();
-        await page.waitForTimeout(500);
-
-        // Get new theme color
-        const newBgColor = await app.evaluate((el) =>
-          window.getComputedStyle(el).backgroundColor
-        );
-
-        // Colors should be different
-        expect(newBgColor).not.toBe(initialBgColor);
-      }
-    }
+    await expect.poll(background).not.toBe(initial);
   });
 
   test('should apply theme to all page elements', async ({ page }) => {
-    await page.goto('/#/aes-encrypt');
+    await page.goto('/#/encrypt');
     await page.waitForLoadState('networkidle');
 
-    const themeButton = page.locator('button[aria-label*="theme"], button:has-text("Theme")').first();
+    await themeButton(page, 'dark theme').click();
+    await expect(appRoot(page)).toHaveClass(/v-theme--dark/);
 
-    const themeVisible = await themeButton.isVisible().catch(() => false);
+    await page.goto('/#/base64-encode');
+    await page.waitForLoadState('networkidle');
 
-    if (themeVisible) {
-      await themeButton.click();
-      await page.waitForTimeout(300);
-
-      const darkTheme = page.locator('text=Dark').first();
-      const darkVisible = await darkTheme.isVisible().catch(() => false);
-
-      if (darkVisible) {
-        await darkTheme.click();
-        await page.waitForTimeout(500);
-
-        // Navigate to different page
-        await page.goto('/#/base64-encode');
-        await page.waitForLoadState('networkidle');
-
-        // Theme should still be applied
-        const app = page.locator('#app');
-        const classList = await app.getAttribute('class');
-        expect(classList).toBeTruthy();
-      }
-    }
+    await expect(appRoot(page)).toHaveClass(/v-theme--dark/);
   });
 });
 
+// "Remember password for this session" on the Encrypt/Decrypt pages. By design
+// (usePasswordSession.js) the password lives only in an in-memory Map: it
+// survives in-app navigation but never touches sessionStorage/localStorage and
+// is gone after a reload or tab close.
 test.describe('Password Session Manager', () => {
-  test('should save password when remember checkbox is checked', async ({ page }) => {
-    await page.goto('/#/aes-encrypt');
+  const password = 'SessionPassword123!';
+  // getByLabel would also match each field's show/hide eye icon
+  const passwordField = (page) => page.getByRole('textbox', { name: /^Password/ });
+  const confirmField = (page) => page.getByRole('textbox', { name: /^Confirm Password/ });
+
+  async function rememberEncryptPassword(page) {
+    await page.goto('/#/encrypt');
     await page.waitForLoadState('networkidle');
 
-    const password = 'SessionPassword123!';
+    await passwordField(page).fill(password);
+    await confirmField(page).fill(password);
+    await page.getByLabel('Remember password for this session').check();
 
-    // Check the "Remember password" checkbox
-    const rememberCheckbox = page.locator('input[type="checkbox"]').first();
-    const label = await rememberCheckbox.locator('..').textContent();
+    await expect(page.getByText('Password remembered for session')).toBeVisible();
+  }
 
-    if (label && label.includes('Remember')) {
-      await rememberCheckbox.check();
+  // Same-document hash navigation, like clicking a nav link; page.goto would
+  // also stay in-document for a hash change, but this makes the intent explicit
+  const navigateInApp = (page, hash) =>
+    page.evaluate(h => { window.location.hash = h; }, hash);
 
-      // Enter password
-      const passwordInput = page.locator('input[type="password"]').first();
-      await passwordInput.fill(password);
+  test('should restore password on in-app navigation', async ({ page }) => {
+    await rememberEncryptPassword(page);
 
-      await page.waitForTimeout(500);
+    await navigateInApp(page, '#/base64-encode');
+    await expect(passwordField(page)).toHaveCount(0);
 
-      // Check sessionStorage
-      const savedPassword = await page.evaluate(() =>
-        sessionStorage.getItem('encryptPassword')
-      );
+    await navigateInApp(page, '#/encrypt');
 
-      expect(savedPassword).toBeTruthy();
-    }
+    await expect(passwordField(page)).toHaveValue(password);
+    await expect(page.getByText('Password remembered for session')).toBeVisible();
   });
 
-  test('should restore password on navigation', async ({ page }) => {
-    await page.goto('/#/aes-encrypt');
-    await page.waitForLoadState('networkidle');
+  test('should never write the password to browser storage', async ({ page }) => {
+    await rememberEncryptPassword(page);
 
-    const password = 'RestoreMe123!';
+    const storageDump = await page.evaluate(() => {
+      const dump = {};
+      for (const store of [sessionStorage, localStorage]) {
+        for (let i = 0; i < store.length; i++) {
+          const key = store.key(i);
+          dump[key] = store.getItem(key);
+        }
+      }
+      return JSON.stringify(dump);
+    });
 
-    // Enable remember and set password
-    const rememberCheckbox = page.locator('input[type="checkbox"]').first();
-    const isChecked = await rememberCheckbox.isChecked().catch(() => false);
-
-    if (!isChecked) {
-      await rememberCheckbox.check();
-    }
-
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Navigate to different page
-    await page.goto('/#/aes-decrypt');
-    await page.waitForLoadState('networkidle');
-
-    // Navigate back
-    await page.goto('/#/aes-encrypt');
-    await page.waitForLoadState('networkidle');
-
-    // Password should be restored
-    const restoredPasswordInput = page.locator('input[type="password"]').first();
-    const restoredPassword = await restoredPasswordInput.inputValue();
-
-    expect(restoredPassword).toBe(password);
+    expect(storageDump).not.toContain(password);
   });
 
-  test('should clear password when session ends', async ({ page, context }) => {
-    await page.goto('/#/aes-encrypt');
-    await page.waitForLoadState('networkidle');
+  test('should clear password when the page is reloaded', async ({ page }) => {
+    await rememberEncryptPassword(page);
 
-    const password = 'ClearMe123!';
-
-    const rememberCheckbox = page.locator('input[type="checkbox"]').first();
-    await rememberCheckbox.check();
-
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Clear sessionStorage to simulate session end
-    await page.evaluate(() => sessionStorage.clear());
-
-    // Reload page
     await page.reload();
     await page.waitForLoadState('networkidle');
 
-    // Password should be empty
-    const clearedPasswordInput = page.locator('input[type="password"]').first();
-    const clearedPassword = await clearedPasswordInput.inputValue();
+    await expect(passwordField(page)).toHaveValue('');
+    await expect(page.getByText('Password remembered for session')).toHaveCount(0);
+  });
 
-    expect(clearedPassword === '' || clearedPassword === null).toBeTruthy();
+  test('should forget password when remember is unchecked', async ({ page }) => {
+    await rememberEncryptPassword(page);
+
+    await page.getByLabel('Remember password for this session').uncheck();
+    await expect(page.getByText('Password remembered for session')).toHaveCount(0);
+
+    await navigateInApp(page, '#/base64-encode');
+    await navigateInApp(page, '#/encrypt');
+
+    await expect(passwordField(page)).toHaveValue('');
   });
 });
