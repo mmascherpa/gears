@@ -21,6 +21,15 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 1500,
   },
+  preview: {
+    // Vite 5.4's default preview CORS adds `Vary: Origin`. The service worker
+    // precaches assets without an Origin header, while module scripts are
+    // requested with one, so cache lookups miss and the app cannot load
+    // offline under `vite preview`, which the E2E suite runs against.
+    // Playwright 1.65+ applies setOffline to service worker fetches, which
+    // exposes the miss.
+    cors: false
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
