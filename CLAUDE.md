@@ -127,13 +127,14 @@ try {
 
 Phases 1-5 complete. Phases 6-10 in progress (UX features, new tools, DevOps, UX polish, privacy tools).
 
-- **Tests**: 1,373 unit tests (Vitest, all passing, ~76% line coverage); 123 E2E tests (Playwright; all pass, none skipped). E2E is blocking in CI: deploys wait for it
+- **Tests**: 1,395 unit tests (Vitest, all passing); 130 E2E tests (Playwright; all pass, none skipped). E2E is blocking in CI: deploys wait for it
+- **Coverage floor**: CI runs `npm run test:coverage`, which fails below the thresholds in `vitest.config.js` (measured over all of `src/`: ~36% lines, since views are mostly E2E-covered). Raise the thresholds as coverage improves; never lower them to make a change pass
 - **Interop**: files from the real `age`, `gpg` and pyAesCrypt (AES Crypt v2) decrypt in-app (unit fixtures, every PR), and app output decrypts with those tools (`tests/e2e/cli-interop.spec.js`; CI installs the tools and fails if one is missing)
 - **E2E guard**: `npm run test:e2e:guard` (runs in CI) rejects tests that cannot fail: `if (isVisible)` branches, swallowed errors, fixed sleeps, unconditional skips. Use web-first assertions (`await expect(locator)...`)
-- **Next**: add a CI coverage floor, then vault durability (`navigator.storage.persist()`) and the File Hash tool
+- **Next**: dependency hygiene (Dependabot + `npm audit` in CI), clickjacking defence, then the File Hash tool
 
 See [roadmap.md](.claude/roadmap.md) for detailed progress and next steps.
 
 ---
 
-**Last Updated**: 2026-11-29 (E2E cleanup, CLI interop tests, E2E guard)
+**Last Updated**: 2026-11-29 (coverage floor in CI; vault persistent storage and backup reminder)

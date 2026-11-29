@@ -33,8 +33,9 @@ jobs:
       - name: Check E2E specs for tests that cannot fail
         run: npm run test:e2e:guard
 
-      - name: Run unit tests
-        run: npm run test -- --run
+      - name: Run unit tests with coverage floor
+        # Fails if coverage drops below the thresholds in vitest.config.js
+        run: npm run test:coverage -- --run --coverage.reporter=text-summary --coverage.reporter=json-summary
 
       - name: Build production bundle
         run: npm run build

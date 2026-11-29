@@ -14,6 +14,7 @@ import {
   deleteVaultData,
   vaultDataExists
 } from '@/utils/vaultStorage';
+import { getPersistenceState, requestPersistentStorage } from '@/utils/storagePersistence';
 
 // Storage keys
 const ACTIVITY_STORAGE_KEY = 'slurm-vault-last-activity';
@@ -85,6 +86,13 @@ export function usePasswordVault() {
   // Track vault existence reactively (storage check is async)
   const vaultExists = ref(false);
 
+  // Whether the browser has agreed not to evict the vault's storage:
+  // 'unknown' until checked, then 'persisted' | 'not-persisted' | 'unsupported'
+  const storagePersistence = ref('unknown');
+  getPersistenceState().then(state => {
+    storagePersistence.value = state;
+  });
+
   // Resolves once the initial existence check completes; views can await
   // this before deciding whether to auto-open the unlock dialog
   const ready = vaultDataExists()
@@ -111,6 +119,36 @@ export function usePasswordVault() {
   const entryCount = computed(() => {
     return vault.value?.entries?.length || 0;
   });
+
+  /**
+   * When the vault was last exported (ISO string), or null if never
+   * @returns {string|null}
+   */
+  const lastBackupAt = computed(() => vault.value?.metadata?.lastExportedAt || null);
+
+  /**
+   * True when the vault holds entries that no export contains: it was never
+   * exported, or entries changed after the last export
+   * @returns {boolean}
+   */
+  const hasUnbackedChanges = computed(() => {
+    if (!vault.value || entryCount.value === 0) return false;
+    if (!lastBackupAt.value) return true;
+    const modified = Date.parse(vault.value.metadata?.lastModifiedAt);
+    return Number.isFinite(modified) && modified > Date.parse(lastBackupAt.value);
+  });
+
+  /**
+   * Asks the browser to keep the vault's storage (see storagePersistence.js).
+   * Not awaited by callers: Firefox shows a prompt, and unlocking must not
+   * wait on the user answering it.
+   * @returns {Promise<void>}
+   */
+  function ensurePersistentStorage() {
+    return requestPersistentStorage().then(state => {
+      storagePersistence.value = state;
+    });
+  }
 
   /**
    * Setup the encryption worker
@@ -256,6 +294,7 @@ export function usePasswordVault() {
       isLocked.value = false;
       vaultExists.value = true; // Update reactive tracker
       updateActivity();
+      ensurePersistentStorage();
 
       return true;
     } catch (err) {
@@ -414,6 +453,7 @@ export function usePasswordVault() {
       masterPassword.value = password;
       isLocked.value = false;
       updateActivity();
+      ensurePersistentStorage();
 
       // Clear failed attempts on successful unlock
       clearUnlockAttempts();
@@ -462,9 +502,13 @@ export function usePasswordVault() {
 
   /**
    * Save the current vault state (encrypt and persist)
+   * @param {Object} [options]
+   * @param {boolean} [options.touchModified=true] - Bump metadata.lastModifiedAt.
+   *   False for saves that do not change entries (master password change,
+   *   backup bookkeeping), so they do not count as unbacked changes.
    * @returns {Promise<boolean>} Success
    */
-  async function saveVault() {
+  async function saveVault({ touchModified = true } = {}) {
     if (!vault.value || !masterPassword.value) {
       error.value = 'Vault not unlocked';
       return false;
@@ -474,8 +518,9 @@ export function usePasswordVault() {
     error.value = null;
 
     try {
-      // Update modification timestamp
-      vault.value.metadata.lastModifiedAt = new Date().toISOString();
+      if (touchModified) {
+        vault.value.metadata.lastModifiedAt = new Date().toISOString();
+      }
 
       const plaintext = JSON.stringify(vault.value);
       const encrypted = await encryptData(plaintext, masterPassword.value);
@@ -709,13 +754,35 @@ export function usePasswordVault() {
     const oldPassword = masterPassword.value;
     masterPassword.value = newPassword;
 
-    const saved = await saveVault();
+    const saved = await saveVault({ touchModified: false });
     if (!saved) {
       masterPassword.value = oldPassword;
       return false;
     }
 
     return true;
+  }
+
+  /**
+   * Record that the current entries were exported, so the backup reminder
+   * clears until the next change. Stored inside the encrypted vault.
+   * @returns {Promise<boolean>} Success
+   */
+  async function recordBackup() {
+    if (!vault.value) {
+      error.value = 'Vault not unlocked';
+      return false;
+    }
+
+    const metadata = vault.value.metadata || (vault.value.metadata = {});
+    const previous = metadata.lastExportedAt;
+    metadata.lastExportedAt = new Date().toISOString();
+
+    const saved = await saveVault({ touchModified: false });
+    if (!saved && vault.value) {
+      metadata.lastExportedAt = previous;
+    }
+    return saved;
   }
 
   /**
@@ -804,6 +871,9 @@ export function usePasswordVault() {
     isLockedOut,
     lockoutRemainingSeconds,
     ready,
+    storagePersistence,
+    lastBackupAt,
+    hasUnbackedChanges,
 
     // Vault operations
     createVault,
@@ -812,6 +882,7 @@ export function usePasswordVault() {
     saveVault,
     deleteVault,
     changeMasterPassword,
+    recordBackup,
 
     // Entry operations
     addEntry,

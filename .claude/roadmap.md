@@ -32,7 +32,7 @@ This file tracks feature planning, completed work, and future development priori
 - None open
 
 ### Technical Debt (verified 2026-11-29)
-- 📝 **Unit coverage has fallen to ~76% lines / 66% branches** (from 95.45%) as Password Manager, Hex Viewer, Metadata Editor and OpenPGP landed; the documented ">95%" rule is not enforced in CI
+- 📝 **Unit coverage is ~36% of all `src/` lines** (29% branches). The earlier "~76%" counted only files some unit test imports; 35 of 83 source files (mostly views, which the E2E suite covers) have no unit tests. A CI floor now stops it falling (2026-11-29); the old ">95%" figure is not a realistic near-term target
 - 📝 Several very large view components (MetadataEditor.vue ~1,350 lines, HexViewer.vue ~1,130, Decrypt.vue ~950) are candidates for splitting into composables/components
 - 📝 No TypeScript for type safety
 - 📝 No formal state management (fine for current scope, but may need Pinia later)
@@ -968,7 +968,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
 
-**Test suite (2026-11-29)**: 1,373 unit tests in 43 files, all passing; ~76% line coverage. 123 E2E tests in 11 files: all pass, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
+**Test suite (2026-11-29)**: 1,395 unit tests in 44 files, all passing; ~36% line coverage over all of `src/`, enforced as a CI floor. 130 E2E tests in 12 files: all pass, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
 
 ---
 
@@ -978,11 +978,11 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 
 **Tier 1: Restore quality gates (≈1-2 days)**
 1. ~~**Fix the 22 failing E2E tests** and make E2E block deploys~~ ✅ Done 2026-11-29. Follow-up done the same day: all `if (isVisible)` guards removed, the 8 skipped tests written, and `scripts/check-e2e-tests.js` added to CI so the patterns cannot return
-2. **Coverage floor in CI**: set Vitest thresholds at the current level (~75%) and ratchet up; the documented 95% rule is currently unenforced
+2. ✅ **Coverage floor in CI** (done 2026-11-29): `vitest.config.js` thresholds (36/29/22/36 for statements/branches/functions/lines) and CI runs `npm run test:coverage`. Coverage is now measured over all of `src/` (`coverage.include`); before, untested files were left out, which is why it read ~76%. Ratchet the thresholds up as tests land
 3. ✅ **Cross-tool interoperability tests** (done 2026-11-29; AES Crypt v3 not covered, the app reads v2 only): fixtures produced by the `age`, `gpg -c` and AES Crypt CLIs decrypt in-app, and the reverse. Compatibility is the core promise and has no automated check against the real tools
 
 **Tier 2: Data durability & trust (≈1-2 days)**
-4. **Request persistent storage** (`navigator.storage.persist()`) for the Password Manager vault. Without it, browsers may evict IndexedDB under storage pressure (and Safari's 7-day cap on script-writable storage applies to sites not added to the Home Screen), which loses the vault. Pair with a "last exported" indicator
+4. ✅ **Vault durability** (done 2026-11-29): the vault requests persistent storage (`navigator.storage.persist()`, `src/utils/storagePersistence.js`) on create and unlock and shows whether it was granted. Each export records `metadata.lastExportedAt` inside the encrypted vault; a reminder with a one-click encrypted export appears while entries exist that no export contains ("Later" hides it until the next unlock). The browser may refuse persistence, and it never survives clearing site data, so the reminder is the main protection. 7 E2E tests (`tests/e2e/password-manager.spec.js`, the first for this tool) and 22 unit tests
 5. **Dependency hygiene**: Dependabot/Renovate plus `npm audit` in CI for the crypto dependencies (openpgp, rage-wasm, piexifjs, exifr)
    - 2026-11-29: `npm audit` went from 25 (3 critical) to 7 (1 high, 6 moderate) by bumping vue 3.5, vitest 4.1, vite 5.4, happy-dom 21, sharp 0.35. `npm audit --omit=dev` is clean. Then upgraded vite 5 -> 8 (Rolldown; no esbuild/Rollup), @vitejs/plugin-vue 4 -> 6 and vite-plugin-webfont-dl 3.14, clearing the vite/esbuild dev-server advisories (4 moderate left). Remaining: glob/minimatch pinned by js-beautify inside @vue/test-utils
 6. **Clickjacking defence**: `frame-ancestors` is ignored in a `<meta>` CSP and GitHub Pages cannot set headers, so add a frame-busting check (or front the site with a header-capable CDN)
