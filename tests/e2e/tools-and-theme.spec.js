@@ -289,6 +289,9 @@ test.describe('Password Session Manager', () => {
     await expect(page.getByText('Password remembered for session')).toHaveCount(0);
 
     await navigateInApp(page, '#/base64-encode');
+    // Wait for the Encrypt page to unmount; otherwise the two hash changes can
+    // land before the route switches and the field keeps its DOM value
+    await expect(passwordField(page)).toHaveCount(0);
     await navigateInApp(page, '#/encrypt');
 
     await expect(passwordField(page)).toHaveValue('');
