@@ -10,6 +10,7 @@ import {
   downloadBytes,
   fillPassword,
   openTool,
+  selectAlgorithm,
 } from './cryptoPage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -150,7 +151,7 @@ test.describe('AES File Decryption', () => {
   test('shows an invalid-format error for a file that is not encrypted', async ({ page }) => {
     await openTool(page, 'decrypt');
     await fileInput(page).setInputFiles(TEXT_FILE);
-    await selectAes(page);
+    await selectAlgorithm(page, 'jsAesCrypt');
     await fillPassword(page, 'SomePassword123!');
     await actionButton(page, 'Decrypt').click();
 
@@ -180,8 +181,3 @@ test.describe('AES File Decryption', () => {
   });
 });
 
-async function selectAes(page) {
-  const radio = algorithmRadio(page, 'jsAesCrypt');
-  await radio.check({ force: true });
-  await expect(radio).toBeChecked();
-}

@@ -4,7 +4,7 @@
 
 This project uses a comprehensive testing strategy with two layers:
 - **Vitest**: Fast unit tests (423 tests, 95.45% coverage)
-- **Playwright**: End-to-end tests (47 tests, all critical paths)
+- **Playwright**: End-to-end tests (123 tests, incl. real-CLI interop)
 
 ## Test Structure
 
@@ -25,16 +25,17 @@ tests/
 │   │   └── [3 crypto provider tests]
 │   └── components/
 │       └── [6 component tests]
-├── e2e/                             # E2E tests (Playwright - 47 tests)
-│   ├── base64.spec.js               # 6 Base64 encode/decode tests
-│   ├── aes-text.spec.js             # 6 AES text encryption tests
-│   ├── aes-file.spec.js             # 10 AES file encryption tests
-│   ├── tools-and-theme.spec.js      # 13 password generator + theme tests
-│   ├── offline-pwa.spec.js          # 12 offline PWA functionality tests
-│   ├── helpers.js                   # Shared E2E test utilities
-│   └── fixtures/                    # Test data files
-│       ├── test.txt
-│       └── test-data.csv
+├── e2e/                             # E2E tests (Playwright - 123 tests, 11 specs)
+│   ├── cryptoPage.js                # Encrypt/Decrypt page helpers (openTool, selectAlgorithm, ...)
+│   ├── cli-interop.spec.js          # Round trips with the real age / gpg / pyAesCrypt CLIs
+│   ├── age-encryption.spec.js, openpgp-encryption.spec.js,
+│   ├── encryption-file.spec.js, encryption-text.spec.js,
+│   ├── base64.spec.js, hex-viewer.spec.js, metadata-editor.spec.js,
+│   ├── offline-pwa.spec.js, qr-code.spec.js, tools-and-theme.spec.js
+│   └── fixtures/                    # Static inputs (test.txt, CSV, images, a gpg file)
+├── helpers/                         # Real-CLI wrappers for interop tests (cliTools.js, age_passphrase.py)
+├── unit/interop/                    # Real-tool fixtures decrypted by the unmocked providers
+├── unit/crypto/fixtures/            # Files made by age / gpg / pyAesCrypt (see README there)
 └── README.md                        # This file
 ```
 
@@ -344,7 +345,7 @@ it('should call function', () => {
 
 ### Overview
 
-E2E tests verify full user workflows without mocks. They test the real browser, service worker, and offline functionality. **47 tests across 5 suites** cover all critical paths.
+E2E tests verify full user workflows without mocks. They test the real browser, service worker, and offline functionality. **123 tests across 11 specs** cover the critical paths, including round trips with the real `age`, `gpg` and pyAesCrypt tools (`cli-interop.spec.js`; locally those tests skip when a tool is missing, in CI they fail).
 
 ### Running E2E Tests
 
@@ -406,30 +407,37 @@ npm run test:e2e:debug
 
 ```javascript
 import { test, expect } from '@playwright/test'
+import { openTool, fillPassword, plainTextInput, outputText } from './cryptoPage.js'
 
-test('should describe the user workflow', async ({ page }) => {
-  // Navigate to page
-  await page.goto('/#/aes-encrypt')
-  await page.waitForLoadState('networkidle')
+test('encrypts text with AES', async ({ page }) => {
+  await openTool(page, 'encrypt')            // full load + waits for the page heading
+  await fillPassword(page, 'Password123!')
+  await plainTextInput(page).fill('test data')
 
-  // Interact with page
-  await page.locator('textarea').fill('test data')
-  await page.locator('button:has-text("Encrypt")').click()
-
-  // Verify results
-  const output = page.locator('[data-testid="output"]')
-  await expect(output).toContainText('encrypted')
+  // Web-first assertion: retries until it passes or times out
+  await expect(outputText(page)).toHaveValue(/^QUVTAg/)
 })
 ```
 
 ### Best Practices for E2E Tests
 
-1. **Use data-testid attributes** for reliable element selection
-2. **Wait for network** (`waitForLoadState('networkidle')`)
-3. **Test real user flows** - don't test implementation details
-4. **Handle timing** - use `waitFor()` instead of arbitrary delays
-5. **Test critical paths** - encryption, offline, file handling
-6. **Test error cases** - wrong password, invalid file, missing input
+Every test must be able to fail. `npm run test:e2e:guard` (run in CI, see
+`scripts/check-e2e-tests.js`) rejects the patterns that made older tests pass
+without checking anything:
+
+1. **No `if (await x.isVisible())` branches** or other state snapshots. Assert
+   with `await expect(locator).toBeVisible()` / `.toBeEnabled()` / `.toHaveValue()`
+2. **No swallowed failures** (`.catch(() => false)`, empty `catch {}`, `expect(true)`)
+3. **No fixed sleeps** (`waitForTimeout`). Wait for a condition instead. A negative
+   check that must let time pass may opt out with `// e2e-guard-allow: <reason>`
+4. **No unconditional `test.skip`**. Fix the test, or skip on a condition with a reason
+5. **Prefer roles and labels** (`getByRole`, `getByLabel`, `getByTestId`) over CSS classes;
+   give icon-only buttons an `aria-label`
+6. **Open tool pages with `openTool()`**: a hash-only `page.goto()` is cancelled while a
+   Vuetify overlay (snackbar) is open, and lazy views render asynchronously
+7. **On the Decrypt page, fill the password before the ciphertext**: only ciphertext
+   edits trigger decryption
+8. **Use in-memory files** (`setInputFiles({ name, mimeType, buffer })`); don't write into the repo
 
 ## Future Work
 

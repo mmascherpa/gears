@@ -32,8 +32,6 @@ This file tracks feature planning, completed work, and future development priori
 - None open
 
 ### Technical Debt (verified 2026-11-29)
-- 📝 **8 E2E tests are skipped** (`test.skip`) for timing issues (drawer/home navigation, offline decryption, data interpretation, clipboard); revisit
-- 📝 **Many older E2E tests guard assertions behind `if (isVisible)`**, so they pass without asserting anything when the UI changes. QR, theme and session suites were rewritten (2026-11-29); base64, encryption-text, offline-pwa and password-generator still use the pattern
 - 📝 **Unit coverage has fallen to ~76% lines / 66% branches** (from 95.45%) as Password Manager, Hex Viewer, Metadata Editor and OpenPGP landed; the documented ">95%" rule is not enforced in CI
 - 📝 Several very large view components (MetadataEditor.vue ~1,350 lines, HexViewer.vue ~1,130, Decrypt.vue ~950) are candidates for splitting into composables/components
 - 📝 No TypeScript for type safety
@@ -970,7 +968,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
 
-**Test suite (2026-11-29)**: 1,337 unit tests in 40 files, all passing; ~76% line coverage. 112 E2E tests: 104 pass, 8 skipped.
+**Test suite (2026-11-29)**: 1,373 unit tests in 43 files, all passing; ~76% line coverage. 123 E2E tests in 11 files: all pass, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
 
 ---
 
@@ -979,9 +977,9 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 **Recommended order (reassessed 2026-11-29)**. Rationale: this is a crypto and password tool, so a silent regression can lose user data. Restore the quality gates before adding surface area, then fix the data-durability and trust gaps, then add features.
 
 **Tier 1: Restore quality gates (≈1-2 days)**
-1. ~~**Fix the 22 failing E2E tests** and make E2E block deploys~~ ✅ Done 2026-11-29. Follow-up: remove `if (isVisible)` guards from the remaining older specs and revisit the 8 skipped tests
+1. ~~**Fix the 22 failing E2E tests** and make E2E block deploys~~ ✅ Done 2026-11-29. Follow-up done the same day: all `if (isVisible)` guards removed, the 8 skipped tests written, and `scripts/check-e2e-tests.js` added to CI so the patterns cannot return
 2. **Coverage floor in CI**: set Vitest thresholds at the current level (~75%) and ratchet up; the documented 95% rule is currently unenforced
-3. **Cross-tool interoperability tests**: fixtures produced by the `age`, `gpg -c` and AES Crypt CLIs decrypt in-app, and the reverse. Compatibility is the core promise and has no automated check against the real tools
+3. ✅ **Cross-tool interoperability tests** (done 2026-11-29; AES Crypt v3 not covered, the app reads v2 only): fixtures produced by the `age`, `gpg -c` and AES Crypt CLIs decrypt in-app, and the reverse. Compatibility is the core promise and has no automated check against the real tools
 
 **Tier 2: Data durability & trust (≈1-2 days)**
 4. **Request persistent storage** (`navigator.storage.persist()`) for the Password Manager vault. Without it, browsers may evict IndexedDB under storage pressure (and Safari's 7-day cap on script-writable storage applies to sites not added to the Home Screen), which loses the vault. Pair with a "last exported" indicator
