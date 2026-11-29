@@ -169,6 +169,7 @@
                     <li><strong>QR Code Generator:</strong> Create scannable codes for WiFi, URLs, contacts, and more</li>
                     <li><strong>Metadata Editor:</strong> Remove GPS and camera data from photos before sharing</li>
                     <li><strong>Hex Viewer:</strong> Inspect binary files and analyze their structure</li>
+                    <li><strong>File Hash:</strong> Check a download against its published SHA-256, or confirm two files are identical</li>
                 </ul>
 
                 <p class="text-body-2">
@@ -278,6 +279,15 @@ export default {
                     category: 'Analysis Tool',
                     color: 'info',
                     description: 'View and analyze binary files with hex dump display and data interpretation.'
+                },
+                {
+                    title: 'File Hash',
+                    shortName: 'File Hash',
+                    icon: 'mdi-pound',
+                    route: '/file-hash',
+                    category: 'Analysis Tool',
+                    color: 'info',
+                    description: 'Generate MD5, SHA-1, SHA-256 and SHA-512 checksums of files and text, and verify downloads against published hashes.'
                 }
             ]
         }

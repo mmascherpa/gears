@@ -24,6 +24,7 @@ const routes = [
   { path: '/password-manager', component: () => import('./views/PasswordManager.vue'), meta: { title: 'Password Manager' } },
   { path: '/metadata-editor', component: () => import('./views/MetadataEditor.vue'), meta: { title: 'Metadata Editor' } },
   { path: '/hex-viewer', component: () => import('./views/HexViewer.vue'), meta: { title: 'Hex Viewer' } },
+  { path: '/file-hash', component: () => import('./views/FileHash.vue'), meta: { title: 'File Hash' } },
   { path: '/about', component: () => import('./views/About.vue'), meta: { title: 'About' } },
   { path: '/:pathMatch(.*)*', component: () => import('./views/NotFound.vue'), meta: { title: 'Page Not Found' } },
 ]
@@ -248,6 +249,7 @@ const iconMap = {
 
   // HexViewer specific icons
   'mdi-hexadecimal': 'Hash',
+  'mdi-pound': 'Hash',
   'mdi-numeric': 'Binary',
   'mdi-arrow-right-circle': 'ArrowRightCircle',
   'mdi-file-eye': 'FileSearch',

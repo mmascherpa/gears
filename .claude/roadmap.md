@@ -3,7 +3,7 @@
 ## Purpose
 This file tracks feature planning, completed work, and future development priorities for the Slurm Tools project.
 
-**Last Updated**: 2026-11-29 (docs reconciled with code: test counts, Metadata Editor, Password Manager, E2E health, tech debt)
+**Last Updated**: 2026-11-29 (File Hash tool shipped)
 
 ---
 
@@ -22,6 +22,7 @@ This file tracks feature planning, completed work, and future development priori
 - ✅ **Password Manager** (2026-01-18) - Age-encrypted vault in IndexedDB with TOTP codes, import/export, auto-lock and WebAuthn PRF biometric unlock
 - ✅ **Metadata Editor** (2025-11) - View, edit and strip JPEG EXIF (exifr/piexifjs) and PNG tEXt/iTXt metadata, with GPS map links
 - ✅ **Hex Viewer** (2026-01) - Virtual-scrolled hex/ASCII viewer for files up to 200MB with search, jump-to-offset and data interpretation
+- ✅ **File Hash** (2026-11-29) - MD5/SHA-1/SHA-256/SHA-512 of files and text, verification against a pasted hash or SHA256SUMS list, sha256sum-compatible checksum download
 - ✅ **Progressive Web App** - Offline functionality via Service Worker
 - ✅ **Responsive Layout** - Material Design UI adapting to mobile/tablet/desktop
 - ✅ **Web Worker Integration** - Background crypto operations for file encryption/decryption
@@ -708,7 +709,18 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
   - **Tech**: Custom hex renderer with virtual scrolling composable, useHexViewer, useVirtualScroll
   - **Completed**: 2025-11-18 (Phase 10, first major forensics tool)
 
-- [ ] **File Hash Generator & Integrity Verifier** (3 hours) - Priority 1 🔥 **ESSENTIAL TOOL**
+- [x] **File Hash Generator & Integrity Verifier** (3 hours estimated; ~1 day with tests) - Priority 1 ✅ CORE COMPLETED (2026-11-29)
+  - **Shipped** (`src/views/FileHash.vue`, `src/utils/hashing.js`, `src/workers/hashWorker.js`, `src/composables/useHashWorker.js`):
+    - ✅ MD5, SHA-1 (legacy, warned), SHA-256 (default), SHA-512; selection persisted
+    - ✅ Text hashing (UTF-8, no trailing newline) and multi-file hashing, every algorithm in one chunked pass in a worker
+    - ✅ Progress bar and cancel; identical files flagged
+    - ✅ Verify a pasted hash (algorithm detected by length and turned on) or a checksum list (pasted or opened; GNU and BSD formats)
+    - ✅ Download MD5SUMS/SHA1SUMS/SHA256SUMS/SHA512SUMS that pass `*sum --check`
+    - ✅ 93 unit tests, 18 E2E tests, 12 coreutils interop tests
+  - **Library decision**: hash-wasm 4.13.0 (pinned). Measured in Node 22 on 256 MB: SHA-256 257 MB/s vs 117 MB/s for @noble/hashes; WebCrypto is faster for SHA-2 but needs the whole file in memory, has no MD5 and cannot report progress. hash-wasm is not independently audited; correctness is covered by known-answer tests and coreutils interop
+  - **Limit**: the app-wide 200 MB file limit applies (user decision 2026-11-29). Hashing is chunked, so lifting it for this tool alone would let it verify multi-GB OS images
+  - **Not built** (remaining scope below): byte-by-byte / text diff (see Phase 7 File Comparison), hash history (privacy), roundtrip button from Decrypt, SHA-3/BLAKE3 (one entry each in `HASH_ALGORITHMS`)
+  - Original spec:
   - **Hash generation**: Support multiple algorithms
     - SHA-256 (primary, most secure)
     - SHA-512 (extra security)
@@ -963,12 +975,12 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - Phase 7 (New Tool Features): 🔄 17% (2/12)
 - Phase 8 (DevOps & QA): 🔄 75% (3/4; error tracking deferred). E2E green and blocking
 - Phase 9 (Modern UX Polish): 🔄 20% (1/5; auto dark mode)
-- Phase 10 (Privacy & Forensics): 🔄 22% (2/9; Hex Viewer, Metadata Editor core)
+- Phase 10 (Privacy & Forensics): 🔄 33% (3/9; Hex Viewer, Metadata Editor core, File Hash)
 - Phase 11 (TypeScript): 0% (0/3)
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
 
-**Test suite (2026-11-29)**: 1,418 unit tests in 46 files, all passing; ~36% line coverage over all of `src/`, enforced as a CI floor. 131 E2E tests in 12 files: all pass, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
+**Test suite (2026-11-29)**: 1,497 unit tests in 51 files, all passing; ~38% line coverage over all of `src/`, enforced as a CI floor (37/30/23/37). 161 E2E tests in 13 files: all pass in CI, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
 
 ---
 
@@ -988,10 +1000,10 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 6. **Clickjacking defence**: `frame-ancestors` is ignored in a `<meta>` CSP and GitHub Pages cannot set headers, so add a frame-busting check (or front the site with a header-capable CDN)
 
 **Tier 3: High-value, low-cost features**
-7. **File Hash Generator & Verifier** (Phase 10, ~3h): fits the trust story and pairs with the Hex Viewer
+7. ✅ **File Hash Generator & Verifier** (done 2026-11-29; see Phase 10). Adds `hash-wasm`, which item 5 should cover
 8. **Drag & Drop upload** (Phase 6, ~2h)
 9. **Metadata presets**: "Remove GPS only", "Sanitize for sharing" (from the remaining Metadata Editor scope, ~2-3h)
-10. **Progress + cancel for large files** (merge the Phase 6 and Phase 9 items): needs worker progress messages
+10. **Progress + cancel for large files** (merge the Phase 6 and Phase 9 items): needs worker progress messages. File Hash defines the pattern (`PROGRESS` message, `progressPercent`, cancel by terminating the worker in `useHashWorker`); OpenPGP.js and age need streaming to report real progress
 
 **Tier 4: Larger bets (decide based on usage)**
 - Streaming encryption for files above the 200MB limit (age and OpenPGP.js both support streams)
@@ -1300,6 +1312,13 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
     - **Benefit**: All pages adapt to smaller screens without stretching or overflow
   - **Total Impact**: +3,485 insertions, -347 deletions across 42 files
   - **Significance**: First major Phase 10 (Privacy & Forensics) tool completed
+
+- **2026-11-29**: File Hash tool (Phase 10) ✅ COMPLETED
+  - Route `/file-hash`, under Analysis Tools in the drawer and Privacy & Analysis on Home; About gains a "Verifying Downloads" use case
+  - New reusable pieces: `CopyButton`, `HashResultList`, `useHashWorker`, `src/utils/hashing.js`, `src/workers/hashWorker.js`; `FileUpload` gained `multiple` and `useFileSizeValidation` gained `handleFilesSelection`
+  - Reused: ToolPageHeader, LearnMorePanel, EducationalAlert, TextInputWithActions, SharedSnackbar/useSnackbar, useClipboard, useDebounce, usePreferences, downloadFile, formatFileSize
+  - Dependency: hash-wasm 4.13.0 (MIT), pinned exactly; ~50 KB worker chunk and ~26 KB gzipped page chunk, both lazy-loaded
+  - Tests: +93 unit (known-answer vectors, chunk boundaries, list parsing/escaping, worker protocol, components, CopyButton fit against each existing copy button), +18 E2E, +12 coreutils interop; coverage floor raised to 37/30/23/37
 
 ### Key Insights (2025-11 audit; see "Next Immediate Steps" for the 2026-11-29 reassessment)
 - **Exceptional test coverage**: 423 passing tests with 95.45% coverage at the time (now 1,337 tests at ~76%)

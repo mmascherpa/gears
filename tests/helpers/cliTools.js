@@ -20,11 +20,12 @@ const PROBES = {
   age: ['age', ['--version']],
   gpg: ['gpg', ['--version']],
   pyAesCrypt: ['python3', ['-c', 'import importlib.metadata as m, pyAesCrypt; print("pyAesCrypt " + m.version("pyAesCrypt"))']],
+  coreutils: ['sha256sum', ['--version']],
 }
 
 /**
  * Returns the tool's version line, or null when the tool is not installed.
- * @param {'age'|'gpg'|'pyAesCrypt'} tool
+ * @param {'age'|'gpg'|'pyAesCrypt'|'coreutils'} tool
  */
 export function toolVersion(tool) {
   const [cmd, args] = PROBES[tool]
@@ -87,4 +88,16 @@ export const pyAesCrypt = {
     'import sys, pyAesCrypt; pyAesCrypt.encryptFile(sys.argv[1], sys.argv[2], sys.argv[3])', src, dst, passphrase]),
   decrypt: (src, dst, passphrase) => run('python3', ['-c',
     'import sys, pyAesCrypt; pyAesCrypt.decryptFile(sys.argv[1], sys.argv[2], sys.argv[3])', src, dst, passphrase]),
+}
+
+/**
+ * GNU coreutils checksum tools (md5sum, sha1sum, sha256sum, sha512sum).
+ * Both functions run inside `dir`, so lists hold bare file names.
+ */
+export const coreutils = {
+  /** Writes `<command> [--tag] files...` output; returns it as a string. */
+  sum: (command, files, dir, { tag = false } = {}) =>
+    run(command, [...(tag ? ['--tag'] : []), '--', ...files], { cwd: dir }).toString(),
+  /** Runs `<command> --check --strict list`; throws unless every file is OK. */
+  check: (command, listFile, dir) => run(command, ['--check', '--strict', listFile], { cwd: dir }).toString(),
 }
