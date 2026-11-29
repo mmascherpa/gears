@@ -1,440 +1,314 @@
 import { test, expect } from '@playwright/test';
-import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
 
-// Get __dirname equivalent in ES modules
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+/** Builds an in-memory file for setInputFiles (nothing is written to disk). */
+function memoryFile(name, content) {
+  const buffer = typeof content === 'string' ? Buffer.from(content, 'utf-8') : Buffer.from(content);
+  return { name, mimeType: 'application/octet-stream', buffer };
+}
 
-// Test fixtures directory
-const FIXTURES_DIR = path.join(__dirname, '../fixtures');
+/** Bytes 0..n-1 cycling through 0x00-0xFF. */
+function sequentialBytes(n) {
+  return Array.from({ length: n }, (_, i) => i % 256);
+}
 
-// Helper to create a test binary file
-function createBinaryTestFile(filename, content) {
-  const filepath = path.join(FIXTURES_DIR, filename);
-
-  // Ensure fixtures directory exists
-  if (!fs.existsSync(FIXTURES_DIR)) {
-    fs.mkdirSync(FIXTURES_DIR, { recursive: true });
-  }
-
-  // Create binary content
-  let buffer;
-  if (typeof content === 'string') {
-    buffer = Buffer.from(content, 'utf-8');
-  } else if (Array.isArray(content)) {
-    buffer = Buffer.from(content);
-  } else {
-    buffer = content;
-  }
-
-  fs.writeFileSync(filepath, buffer);
-  return filepath;
+async function loadFile(page, name, content) {
+  await page.locator('input[type="file"]').setInputFiles(memoryFile(name, content));
+  await expect(page.locator('.hex-scroll-container')).toBeVisible();
 }
 
 // Each byte renders as its own .hex-byte span (spacing is CSS), so read the
-// bytes individually instead of matching a space-separated string.
-// Padding cells at the end of a short row are blank and are dropped.
+// bytes individually. Padding cells at the end of a short row are blank.
 async function firstRowBytes(page) {
   const bytes = await page.locator('.hex-row').first().locator('.hex-byte').allTextContents();
-  return bytes.map(b => b.trim()).filter(Boolean);
+  return bytes.map((b) => b.trim()).filter(Boolean);
 }
+
+function hexByte(page, index) {
+  return page.locator('.hex-byte').nth(index);
+}
+
+function rowWithOffset(page, offset) {
+  return page.locator('.hex-offset', { hasText: new RegExp(`^${offset}$`) });
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The value next to an interpretation label in the Data Interpretation panel. */
+function interpretation(page, label) {
+  return page.locator('.interpretation-section')
+    .filter({ has: page.locator('.interpretation-label', { hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+    .locator('.interpretation-value');
+}
+
+const offsetToggle = (page) => page.locator('.v-btn-toggle').filter({ has: page.getByRole('button', { name: 'Dec' }) });
 
 test.describe('Hex Viewer', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/#/hex-viewer');
-    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { name: 'Hex Viewer', level: 1 })).toBeVisible();
   });
 
   test('displays page header and controls', async ({ page }) => {
-    // Check page header - use role to avoid strict mode violation
-    await expect(page.getByRole('heading', { name: 'Hex Viewer' })).toBeVisible();
     await expect(page.getByText('View and analyze binary files with hex dump display')).toBeVisible();
-
-    // Check file upload section
     await expect(page.getByText('View Hex File')).toBeVisible();
-    await expect(page.locator('input[type="file"]')).toBeVisible();
+    await expect(page.locator('input[type="file"]')).toBeAttached();
   });
 
   test('loads and displays a simple text file', async ({ page }) => {
-    // Create test file
-    const testContent = 'Hello World!';
-    const filepath = createBinaryTestFile('test-simple.txt', testContent);
+    await loadFile(page, 'simple.txt', 'Hello World!');
 
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    // Wait for file to load - file name appears in snackbar
-    await page.waitForTimeout(500);
-
-    // Check hex display appears
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
-
-    // Verify hex content (H=48, e=65, l=6C, l=6C, o=6F)
+    // H=48, e=65, l=6C, l=6C, o=6F ...
     await expect.poll(() => firstRowBytes(page)).toEqual(
       ['48', '65', '6C', '6C', '6F', '20', '57', '6F', '72', '6C', '64', '21']
     );
-
-    // Verify ASCII display
-    await expect(page.locator('.hex-ascii').first()).toContainText('Hello World!');
+    await expect(page.locator('.hex-ascii').first()).toHaveText('Hello World!');
   });
 
-  test('displays file information and scroll stats', async ({ page }) => {
-    const filepath = createBinaryTestFile('test-info.txt', 'Test');
-
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Check scroll/viewing info appears
-    await expect(page.getByText(/Viewing \d+ of \d+ rows/)).toBeVisible();
-
-    // Verify hex display is rendered
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
+  test('shows how many rows are in view', async ({ page }) => {
+    await loadFile(page, 'info.txt', 'Test');
+    await expect(page.getByText(/Viewing 1 of 1 rows/)).toBeVisible();
   });
 
   test('toggles between hex and decimal offset display', async ({ page }) => {
-    const filepath = createBinaryTestFile('test-offset.txt', 'A'.repeat(32));
+    await loadFile(page, 'offset.txt', 'A'.repeat(32));
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
+    await expect(page.locator('.hex-offset').nth(1)).toHaveText('00000010');
 
-    await page.waitForTimeout(500);
+    await offsetToggle(page).getByRole('button', { name: 'Dec' }).click();
+    await expect(page.locator('.hex-offset').nth(1)).toHaveText('0000000016');
 
-    // Default should show hex offsets (00000000, 00000010)
-    await expect(page.locator('.hex-offset').first()).toContainText('00000000');
-
-    // Toggle to decimal
-    await page.getByRole('button', { name: 'Dec' }).click();
-    await page.waitForTimeout(300);
-
-    // Should now show decimal offsets
-    await expect(page.locator('.hex-offset').first()).toContainText('0000000000');
-
-    // Toggle back to hex
-    // Scope to the offset toggle: another control on the page is also named "Hex"
-    const offsetToggle = page.locator('.v-btn-toggle').filter({ has: page.getByRole('button', { name: 'Dec' }) });
-    await offsetToggle.getByRole('button', { name: 'Hex' }).click();
-    await page.waitForTimeout(300);
-
-    await expect(page.locator('.hex-offset').first()).toContainText('00000000');
+    await offsetToggle(page).getByRole('button', { name: 'Hex' }).click();
+    await expect(page.locator('.hex-offset').nth(1)).toHaveText('00000010');
   });
 
-  test('jumps to hex offset', async ({ page }) => {
-    // Create file with 256 bytes
-    const bytes = Array(256).fill(0).map((_, i) => i);
-    const filepath = createBinaryTestFile('test-jump.bin', bytes);
+  test('jumps to a hex offset far down a large file', async ({ page }) => {
+    await loadFile(page, 'jump.bin', sequentialBytes(64 * 1024));
+    // Virtual scrolling: the target row is not rendered before the jump
+    await expect(rowWithOffset(page, '00008000')).toHaveCount(0);
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Find jump input by placeholder text
     const jumpInput = page.locator('input[placeholder*="Jump to hex offset"]');
-    await expect(jumpInput).toBeVisible();
-
-    await jumpInput.fill('FF');
+    await jumpInput.fill('8000');
     await jumpInput.press('Enter');
 
-    await page.waitForTimeout(1000);
-
-    // Verify controls are still responsive (indicates jump completed)
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Jumped to offset 0x8000' })).toBeVisible();
+    await expect(rowWithOffset(page, '00008000')).toBeVisible();
   });
 
-  test('jumps to decimal offset', async ({ page }) => {
-    const bytes = Array(256).fill(0).map((_, i) => i);
-    const filepath = createBinaryTestFile('test-jump-dec.bin', bytes);
+  test('jumps to a decimal offset', async ({ page }) => {
+    await loadFile(page, 'jump-dec.bin', sequentialBytes(64 * 1024));
+    await offsetToggle(page).getByRole('button', { name: 'Dec' }).click();
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Switch to decimal mode
-    await page.getByRole('button', { name: 'Dec' }).click();
-    await page.waitForTimeout(300);
-
-    // Find jump input by placeholder
     const jumpInput = page.locator('input[placeholder*="Jump to decimal offset"]');
-    await jumpInput.fill('128');
+    await jumpInput.fill('40000');
     await jumpInput.press('Enter');
 
-    await page.waitForTimeout(1000);
-
-    // Verify UI remains functional
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
+    await expect(rowWithOffset(page, '0000040000')).toBeVisible();
   });
 
-  test('searches for hex pattern', async ({ page }) => {
-    // Create file with specific hex pattern: FF D8 FF (JPEG header)
-    const bytes = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, ...Array(10).fill(0x41)];
-    const filepath = createBinaryTestFile('test-search-hex.bin', bytes);
+  test('rejects an offset beyond the end of the file', async ({ page }) => {
+    await loadFile(page, 'short.bin', sequentialBytes(16));
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
+    const jumpInput = page.locator('input[placeholder*="Jump to hex offset"]');
+    await jumpInput.fill('FFFF');
+    await jumpInput.press('Enter');
 
-    await page.waitForTimeout(500);
+    await expect(page.getByRole('status').filter({ hasText: 'Invalid offset' })).toBeVisible();
+  });
 
-    // Search for hex pattern using placeholder
+  test('searches for a hex pattern and highlights the match', async ({ page }) => {
+    // JPEG header FF D8 FF E0, then padding
+    await loadFile(page, 'search-hex.bin', [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, ...Array(10).fill(0x41)]);
+
     const hexSearchInput = page.locator('input[placeholder*="Search hex"]');
     await hexSearchInput.fill('FF D8 FF');
     await hexSearchInput.press('Enter');
 
-    await page.waitForTimeout(1000);
-
-    // Check if search navigation appears (indicates match found)
-    const matchInfo = page.getByText(/\d+ of \d+ matches/);
-    const hasMatches = await matchInfo.isVisible().catch(() => false);
-
-    if (hasMatches) {
-      await expect(matchInfo).toBeVisible();
-    } else {
-      // At minimum, hex display should still be visible after search
-      await expect(page.locator('.hex-scroll-container')).toBeVisible();
-    }
+    await expect(page.getByText('1 of 1 matches')).toBeVisible();
+    for (const i of [0, 1, 2]) await expect(hexByte(page, i)).toHaveClass(/byte-current-match/);
+    await expect(hexByte(page, 3)).not.toHaveClass(/byte-current-match/);
   });
 
-  test('searches for ASCII text', async ({ page }) => {
-    const testText = 'Hello World! Hello again!';
-    const filepath = createBinaryTestFile('test-search-text.txt', testText);
+  test('searches for ASCII text and counts every match', async ({ page }) => {
+    await loadFile(page, 'search-text.txt', 'Hello World! Hello again!');
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Search for text using placeholder
     const textSearchInput = page.locator('input[placeholder*="Search ASCII"]');
     await textSearchInput.fill('Hello');
     await textSearchInput.press('Enter');
 
-    await page.waitForTimeout(1000);
-
-    // Check if search navigation appears
-    const matchInfo = page.getByText(/\d+ of \d+ matches/);
-    const hasMatches = await matchInfo.isVisible().catch(() => false);
-
-    if (hasMatches) {
-      await expect(matchInfo).toBeVisible();
-    } else {
-      // UI should remain functional
-      await expect(page.locator('.hex-scroll-container')).toBeVisible();
-    }
+    await expect(page.getByText('1 of 2 matches')).toBeVisible();
   });
 
-  test('navigates between search matches', async ({ page }) => {
-    const testText = 'AAA BBB AAA CCC AAA';
-    const filepath = createBinaryTestFile('test-search-nav.txt', testText);
+  test('reports when nothing matches', async ({ page }) => {
+    await loadFile(page, 'search-none.txt', 'abc');
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
+    const textSearchInput = page.locator('input[placeholder*="Search ASCII"]');
+    await textSearchInput.fill('xyz');
+    await textSearchInput.press('Enter');
 
-    await page.waitForTimeout(500);
+    await expect(page.getByRole('status').filter({ hasText: 'No matches found' })).toBeVisible();
+    await expect(page.getByText(/of \d+ matches/)).toHaveCount(0);
+  });
 
-    // Search for AAA
+  test('navigates between search matches with Next and Previous', async ({ page }) => {
+    await loadFile(page, 'search-nav.txt', 'AAA BBB AAA CCC AAA');
+
     const textSearchInput = page.locator('input[placeholder*="Search ASCII"]');
     await textSearchInput.fill('AAA');
     await textSearchInput.press('Enter');
+    await expect(page.getByText('1 of 3 matches')).toBeVisible();
+    await expect(hexByte(page, 0)).toHaveClass(/byte-current-match/);
 
-    await page.waitForTimeout(1000);
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText('2 of 3 matches')).toBeVisible();
+    // Second "AAA" starts at offset 8
+    await expect(hexByte(page, 8)).toHaveClass(/byte-current-match/);
+    await expect(hexByte(page, 0)).not.toHaveClass(/byte-current-match/);
 
-    // Try to find search navigation
-    const matchInfo = page.getByText(/\d+ of \d+ matches/);
-    const hasMatches = await matchInfo.isVisible().catch(() => false);
-
-    if (hasMatches) {
-      // Test navigation buttons if search UI exists
-      const nextButton = page.getByRole('button', { name: 'Next' });
-      const hasNext = await nextButton.isVisible().catch(() => false);
-
-      if (hasNext) {
-        await nextButton.click();
-        await page.waitForTimeout(300);
-        await expect(matchInfo).toBeVisible();
-      }
-    }
-
-    // Ensure core functionality remains intact
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await expect(page.getByText('1 of 3 matches')).toBeVisible();
   });
 
   test('clears search results', async ({ page }) => {
-    const filepath = createBinaryTestFile('test-search-clear.txt', 'Test Test');
+    await loadFile(page, 'search-clear.txt', 'Test Test');
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Search
     const textSearchInput = page.locator('input[placeholder*="Search ASCII"]');
     await textSearchInput.fill('Test');
     await textSearchInput.press('Enter');
+    await expect(page.getByText('1 of 2 matches')).toBeVisible();
 
-    await page.waitForTimeout(1000);
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
 
-    // Try to clear search if button exists
-    const clearButton = page.getByRole('button', { name: /Clear/i });
-    const hasClear = await clearButton.isVisible().catch(() => false);
-
-    if (hasClear) {
-      await clearButton.click();
-      await page.waitForTimeout(300);
-    }
-
-    // Hex display should remain visible
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
+    await expect(page.getByText(/of \d+ matches/)).toHaveCount(0);
+    await expect(page.locator('.byte-current-match, .byte-search-match')).toHaveCount(0);
   });
 
-  test.skip('displays data interpretation panel with single byte', async ({ page }) => {
-    // SKIPPED: Data interpretation panel requires byte selection feature
-    // which may not be fully implemented. This test validates advanced UX
-    // that goes beyond core hex viewing functionality.
+  test('renders only the visible rows of a large file (virtual scrolling)', async ({ page }) => {
+    // 10 KiB = 640 rows of 16 bytes
+    await loadFile(page, 'large.bin', sequentialBytes(10240));
+
+    await expect(page.getByText(/Viewing \d+ of 640 rows/)).toBeVisible();
+    expect(await page.locator('.hex-row').count()).toBeLessThan(640);
+    await expect(rowWithOffset(page, '000027F0')).toHaveCount(0);
+
+    // Scroll to the end: the last row (offset 0x27F0) gets rendered
+    await page.locator('.hex-scroll-container').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(rowWithOffset(page, '000027F0')).toBeVisible();
   });
 
-  test.skip('displays data interpretation for 4 bytes', async ({ page }) => {
-    // SKIPPED: Data interpretation panel requires byte selection feature
-    // which may not be fully implemented. This test validates advanced UX
-    // that goes beyond core hex viewing functionality.
+  test('clears the loaded file', async ({ page }) => {
+    await loadFile(page, 'clear.txt', 'Test');
+
+    await page.locator('.v-file-input').getByRole('button', { name: /clear/i }).click();
+
+    await expect(page.locator('.hex-scroll-container')).toHaveCount(0);
   });
 
-  test('handles large file with virtual scrolling', async ({ page }) => {
-    // Create a 10KB file (640 rows of 16 bytes)
-    const bytes = Array(10240).fill(0).map((_, i) => i % 256);
-    const filepath = createBinaryTestFile('test-large.bin', bytes);
-
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Verify scroll container exists and file loaded
-    const scrollContainer = page.locator('.hex-scroll-container');
-    await expect(scrollContainer).toBeVisible();
-
-    // Check viewing info shows
-    await expect(page.getByText(/Viewing \d+ of \d+ rows/)).toBeVisible();
-
-    // Scroll down
-    await scrollContainer.evaluate(el => el.scrollTop = 1000);
-    await page.waitForTimeout(300);
-
-    // Should still render correctly (virtual scrolling working)
-    await expect(page.locator('.hex-row').first()).toBeVisible();
-  });
-
-  test('clears loaded file', async ({ page }) => {
-    const filepath = createBinaryTestFile('test-clear.txt', 'Test');
-
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Verify hex display is loaded
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
-
-    // Try to clear via file upload component clear icon (Vuetify)
-    const clearIcon = page.locator('.v-field__clearable .v-icon');
-    const hasClearIcon = await clearIcon.isVisible().catch(() => false);
-
-    if (hasClearIcon) {
-      await clearIcon.click();
-      await page.waitForTimeout(300);
-
-      // Hex display should disappear
-      const hexVisible = await page.locator('.hex-scroll-container').isVisible().catch(() => false);
-      expect(hexVisible).toBe(false);
-    }
-  });
-
-  test('validates file size limits', async ({ page }) => {
-    // Create a 1MB file and verify it loads (under 200MB limit)
-    const bytes = Array(1024 * 1024).fill(0x41); // 1MB of 'A'
-    const filepath = createBinaryTestFile('test-size.bin', bytes);
-
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(1500);
-
-    // File should load successfully
-    await expect(page.locator('.hex-scroll-container')).toBeVisible();
-    await expect(page.getByText(/Viewing \d+ of \d+ rows/)).toBeVisible();
+  test('loads a 1 MB file within the size limit', async ({ page }) => {
+    await loadFile(page, 'size.bin', Buffer.alloc(1024 * 1024, 0x41));
+    // 1 MiB / 16 bytes per row
+    await expect(page.getByText(/Viewing \d+ of 65536 rows/)).toBeVisible();
   });
 
   test('displays correct hex and ASCII for printable characters', async ({ page }) => {
-    const filepath = createBinaryTestFile('test-printable.txt', 'ABC123');
-
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Verify hex: A=41, B=42, C=43, 1=31, 2=32, 3=33
+    await loadFile(page, 'printable.txt', 'ABC123');
     await expect.poll(() => firstRowBytes(page)).toEqual(['41', '42', '43', '31', '32', '33']);
-
-    // Verify ASCII
-    const asciiData = page.locator('.hex-ascii').first();
-    await expect(asciiData).toContainText('ABC123');
+    await expect(page.locator('.hex-ascii').first()).toHaveText('ABC123');
   });
 
-  test('displays placeholder for non-printable characters', async ({ page }) => {
-    // Create file with null bytes and control characters
-    const filepath = createBinaryTestFile('test-nonprint.bin', [0x00, 0x01, 0x09, 0x0A, 0x41]);
-
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
-
-    await page.waitForTimeout(500);
-
-    // Verify hex display
+  test('shows a placeholder for non-printable characters', async ({ page }) => {
+    await loadFile(page, 'nonprint.bin', [0x00, 0x01, 0x09, 0x0A, 0x41]);
     await expect.poll(() => firstRowBytes(page)).toEqual(['00', '01', '09', '0A', '41']);
-
-    // ASCII should show placeholders for non-printable, and 'A' for 0x41
-    const asciiData = page.locator('.hex-ascii').first();
-    const asciiText = await asciiData.textContent();
-    expect(asciiText).toContain('A'); // Last character is printable
+    await expect(page.locator('.hex-ascii').first()).toHaveText('....A');
   });
 
-  test.skip('navigation - can access via drawer menu - timing issues', async ({ page }) => {
-    // SKIPPED: Menu button locator timing out in CI environment
-    // Route navigation is validated via direct URL access in beforeEach
+  test('shows the data interpretation of a single selected byte', async ({ page }) => {
+    await loadFile(page, 'interpret-1.bin', [0xFF, 0x41]);
+    await expect(page.getByText('Data Interpretation')).toHaveCount(0);
+
+    await hexByte(page, 0).click();
+
+    await expect(page.getByText('Data Interpretation')).toBeVisible();
+    await expect(page.getByText('Selected: 1 bytes (0x0 - 0x0)')).toBeVisible();
+    await expect(interpretation(page, 'Hex String')).toHaveText('FF');
+    await expect(interpretation(page, 'Int8')).toHaveText('-1');
+    await expect(interpretation(page, 'UInt8')).toHaveText('255');
+    // Multi-byte fields only appear for longer selections
+    await expect(interpretation(page, 'Int16 LE')).toHaveCount(0);
   });
 
-  test.skip('navigation - can access via home page - timing issues', async ({ page }) => {
-    // SKIPPED: Navigation link timing out in CI environment
-    // Route navigation is validated via direct URL access in beforeEach
+  test('shows the data interpretation of a 4-byte range selection', async ({ page }) => {
+    // 0x00000001 little-endian = 1, timestamp 1970-01-01 00:00:01 UTC
+    await loadFile(page, 'interpret-4.bin', [0x01, 0x00, 0x00, 0x00, 0xAA]);
+
+    await hexByte(page, 0).click();
+    await hexByte(page, 3).click({ modifiers: ['Shift'] });
+
+    await expect(page.getByText('Selected: 4 bytes (0x0 - 0x3)')).toBeVisible();
+    await expect(interpretation(page, 'Hex String')).toHaveText('01 00 00 00');
+    await expect(interpretation(page, 'Int16 LE')).toHaveText('1');
+    await expect(interpretation(page, 'UInt32 LE')).toHaveText('1');
+    await expect(interpretation(page, 'Int32 LE')).toHaveText('1');
+    await expect(interpretation(page, 'Unix Timestamp (LE)')).toHaveText('1970-01-01 00:00:01 UTC');
   });
 
-  test('displays scroll progress indicator', async ({ page }) => {
-    // Create a larger file to enable scrolling
-    const bytes = Array(1024).fill(0).map((_, i) => i % 256);
-    const filepath = createBinaryTestFile('test-scroll.bin', bytes);
+  test('interprets a multi-byte UTF-8 selection as text', async ({ page }) => {
+    // "é" is C3 A9 in UTF-8, followed by "!"
+    await loadFile(page, 'utf8.txt', 'é!');
 
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(filepath);
+    await hexByte(page, 0).click();
+    await hexByte(page, 2).click({ modifiers: ['Shift'] });
 
-    await page.waitForTimeout(500);
-
-    // Look for scroll info toolbar
-    await expect(page.getByText(/Viewing \d+ of \d+ rows/)).toBeVisible();
+    await expect(interpretation(page, 'Hex String')).toHaveText('C3 A9 21');
+    await expect(interpretation(page, 'UTF-8 Text')).toHaveText('é!');
   });
 
-  test.skip('handles UTF-8 text in data interpretation', async ({ page }) => {
-    // SKIPPED: Data interpretation panel requires byte selection feature
-    // which may not be fully implemented.  Core UTF-8 rendering is tested
-    // in the basic file display tests.
+  test('copies the selected bytes as hex to the clipboard', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await loadFile(page, 'copy.bin', [0xDE, 0xAD, 0xBE, 0xEF]);
+
+    await hexByte(page, 0).click();
+    await hexByte(page, 3).click({ modifiers: ['Shift'] });
+    await page.getByRole('button', { name: 'Copy as Hex' }).click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Hex data copied to clipboard' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('DE AD BE EF');
   });
 
-  test.skip('copy hex data to clipboard', async ({ page }) => {
-    // SKIPPED: Copy functionality requires byte selection feature
-    // which may not be fully implemented. This test validates advanced UX
-    // that goes beyond core hex viewing functionality.
+  test('exports the selected bytes as a file', async ({ page }) => {
+    await loadFile(page, 'export.bin', [0x00, 0x11, 0x22, 0x33, 0x44]);
+
+    await hexByte(page, 1).click();
+    await hexByte(page, 3).click({ modifiers: ['Shift'] });
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export Selection' }).click();
+    const download = await downloadPromise;
+
+    expect(download.suggestedFilename()).toBe('selection_0x1.bin');
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    expect([...Buffer.concat(chunks)]).toEqual([0x11, 0x22, 0x33]);
+  });
+});
+
+test.describe('Hex Viewer navigation', () => {
+  test('is reachable from the navigation drawer', async ({ page }) => {
+    await page.goto('/#/');
+    await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
+
+    await page.locator('.nav-drawer').getByText('Hex Viewer', { exact: true }).click();
+
+    await expect(page).toHaveURL(/#\/hex-viewer$/);
+    await expect(page.getByRole('heading', { name: 'Hex Viewer', level: 1 })).toBeVisible();
+  });
+
+  test('is reachable from the home page tool grid', async ({ page }) => {
+    await page.goto('/#/');
+
+    await page.locator('main a[href="#/hex-viewer"]').click();
+
+    await expect(page).toHaveURL(/#\/hex-viewer$/);
+    await expect(page.getByRole('heading', { name: 'Hex Viewer', level: 1 })).toBeVisible();
   });
 });
