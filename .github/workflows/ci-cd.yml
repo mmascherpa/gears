@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check E2E specs for tests that cannot fail
+        run: npm run test:e2e:guard
+
       - name: Run unit tests
         run: npm run test -- --run
 

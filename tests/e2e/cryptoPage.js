@@ -37,10 +37,15 @@ export function algorithmRadio(page, algorithm) {
   return page.locator(`input[type="radio"][value="${algorithm}"]`);
 }
 
-/** Selects an algorithm. The input is visually hidden by Vuetify, hence force. */
+/**
+ * Selects an algorithm the way a user does: a real click on the visible
+ * radio control. (Forcing a check on Vuetify's visually hidden <input>
+ * skips actionability checks and was flaky.)
+ */
 export async function selectAlgorithm(page, algorithm) {
   const radio = algorithmRadio(page, algorithm);
-  await radio.check({ force: true });
+  if (await radio.evaluate((el) => el.checked)) return;
+  await page.locator('.v-radio').filter({ has: radio }).click();
   await expect(radio).toBeChecked();
 }
 
