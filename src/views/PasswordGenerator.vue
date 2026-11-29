@@ -281,6 +281,7 @@
                   v-bind="props"
                   flat
                   icon
+                  aria-label="Regenerate password"
                   @click="generateNewPassword"
                   v-show="!!generatedPassword">
                   <v-icon icon="mdi-refresh"></v-icon>
@@ -305,6 +306,7 @@
                   v-bind="props"
                   flat
                   icon
+                  aria-label="Copy to clipboard"
                   @click="handleCopy"
                   v-show="!!generatedPassword">
                   <v-icon icon="mdi-content-copy"></v-icon>

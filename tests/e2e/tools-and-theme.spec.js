@@ -1,137 +1,69 @@
 import { test, expect } from '@playwright/test';
 
+const generatedPassword = (page) => page.getByLabel('Password', { exact: true });
+const lengthChip = (page) => page.locator('.v-chip', { hasText: /^\d+ chars$/ }).first();
+
 test.describe('Password Generator', () => {
-  test('should generate password on page load', async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
     await page.goto('/#/password-generator');
-    await page.waitForLoadState('networkidle');
-
-    const passwordField = page.locator('input[readonly]').first();
-    const initialPassword = await passwordField.inputValue();
-
-    expect(initialPassword).toBeTruthy();
-    expect(initialPassword.length).toBeGreaterThan(0);
+    await expect(page.getByRole('heading', { name: 'Password Generator', level: 1 })).toBeVisible();
   });
 
-  // Note: Password regeneration button functionality is implicitly tested through
-  // the "should generate password on page load" test. The regenerate button uses
-  // Lucide icons which are harder to locate reliably in E2E tests.
-
-  test('should adjust password length with slider', async ({ page }) => {
-    await page.goto('/#/password-generator');
-    await page.waitForLoadState('networkidle');
-
-    // Find length slider - Vuetify uses input[role="slider"]
-    const slider = page.locator('input[type="range"], input[role="slider"]').first();
-
-    // Try to find the slider
-    if (await slider.isVisible().catch(() => false)) {
-      // Set slider value
-      await slider.evaluate((el) => el.value = '20');
-
-      // Trigger input event
-      await slider.evaluate((el) => {
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-    }
-
-    await page.waitForTimeout(500);
-
-    const passwordField = page.locator('input[readonly]').first();
-    const password = await passwordField.inputValue();
-
-    // Just verify a password exists (length might vary depending on slider implementation)
-    expect(password).toBeTruthy();
+  test('generates a password of the selected length on page load', async ({ page }) => {
+    await expect(generatedPassword(page)).not.toHaveValue('');
+    const length = Number((await lengthChip(page).textContent()).match(/\d+/)[0]);
+    await expect(generatedPassword(page)).toHaveValue(new RegExp(`^.{${length}}$`));
   });
 
-  test('should toggle character type options', async ({ page }) => {
-    await page.goto('/#/password-generator');
-    await page.waitForLoadState('networkidle');
-
-    // Find checkboxes for character types
-    const checkboxes = page.locator('input[type="checkbox"]');
-    const count = await checkboxes.count();
-
-    expect(count).toBeGreaterThan(0);
-
-    // Uncheck one option
-    const firstCheckbox = checkboxes.first();
-    const isChecked = await firstCheckbox.isChecked();
-
-    if (isChecked) {
-      await firstCheckbox.click();
-
-      await page.waitForTimeout(300);
-
-      const passwordField = page.locator('input[readonly]').first();
-      const password = await passwordField.inputValue();
-
-      // Password should still be generated, just with fewer character types
-      expect(password).toBeTruthy();
-    }
+  test('regenerates a different password', async ({ page }) => {
+    const first = await generatedPassword(page).inputValue();
+    await page.getByRole('button', { name: 'Regenerate password' }).click();
+    await expect(generatedPassword(page)).not.toHaveValue(first);
   });
 
-  test('should copy password to clipboard', async ({ page }) => {
-    await page.goto('/#/password-generator');
-    await page.waitForLoadState('networkidle');
+  test('changes the password length with the slider', async ({ page }) => {
+    // Keyboard-operate the first slider (length, 8-64): End jumps to the max
+    await page.getByRole('slider').first().focus();
+    await page.keyboard.press('End');
 
-    const passwordField = page.locator('input[readonly]').first();
-    const password = await passwordField.inputValue();
+    await expect(lengthChip(page)).toHaveText('64 chars');
+    await expect(generatedPassword(page)).toHaveValue(/^.{64}$/);
 
-    // Find copy button - look for icon button with copy icon
-    const buttons = page.locator('button');
-    const copyButton = buttons.filter({ hasText: /copy/i }).first();
-
-    if (await copyButton.isVisible().catch(() => false)) {
-      await copyButton.click();
-    } else {
-      // Try to find by icon
-      const copyByIcon = page.locator('button:has(i[class*="copy"]), button[title*="Copy"]').first();
-      if (await copyByIcon.isVisible().catch(() => false)) {
-        await copyByIcon.click();
-      }
-    }
-
-    // Check for success message
-    const snackbar = page.locator('[role="status"]').first();
-    try {
-      await snackbar.waitFor({ state: 'visible', timeout: 2000 });
-      const message = await snackbar.textContent();
-      expect(message).toBeTruthy();
-    } catch {
-      // Clipboard may work even without snackbar in test environment
-      expect(true).toBeTruthy();
-    }
+    await page.keyboard.press('Home');
+    await expect(lengthChip(page)).toHaveText('8 chars');
+    await expect(generatedPassword(page)).toHaveValue(/^.{8}$/);
   });
 
-  test('should show password strength indicator', async ({ page }) => {
-    await page.goto('/#/password-generator');
-    await page.waitForLoadState('networkidle');
-
-    // Look for strength indicator
-    const strengthIndicator = page.locator('[data-testid="strength-indicator"], .strength');
-
-    const strengthVisible = await strengthIndicator.isVisible().catch(() => false);
-
-    if (strengthVisible) {
-      const strengthText = await strengthIndicator.textContent();
-      expect(strengthText).toBeTruthy();
+  test('restricts the character set to the enabled types', async ({ page }) => {
+    for (const label of ['Uppercase (A-Z)', 'Numbers (0-9)', 'Special (!@#$%)']) {
+      const checkbox = page.getByLabel(label);
+      await checkbox.uncheck();
+      await expect(checkbox).not.toBeChecked();
     }
+    await expect(page.getByLabel('Lowercase (a-z)')).toBeChecked();
+
+    await expect(generatedPassword(page)).toHaveValue(/^[a-z]+$/);
   });
 
-  test('should display password requirements', async ({ page }) => {
-    await page.goto('/#/password-generator');
-    await page.waitForLoadState('networkidle');
+  test('copies the password to the clipboard', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const password = await generatedPassword(page).inputValue();
 
-    // Look for requirements checklist
-    const requirements = page.locator('[data-testid="requirements"], .requirements');
+    await page.getByRole('button', { name: 'Copy to clipboard' }).click();
 
-    const visible = await requirements.isVisible().catch(() => false);
+    await expect(page.getByRole('status').filter({ hasText: /copied/i })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(password);
+  });
 
-    if (visible) {
-      const text = await requirements.textContent();
-      expect(text).toBeTruthy();
-    }
+  test('shows the strength indicator with an entropy estimate', async ({ page }) => {
+    const indicator = page.getByTestId('strength-indicator');
+    await expect(indicator).toBeVisible();
+    await expect(indicator).toContainText(/~\d+(\.\d+)? bits of entropy/);
+  });
+
+  test('shows the requirements checklist for random passwords', async ({ page }) => {
+    await expect(page.getByTestId('requirements')).toBeVisible();
+    await expect(page.getByTestId('requirements')).toContainText('Password Requirements:');
   });
 });
 

@@ -167,6 +167,7 @@
 
 <script>
 import { computed, ref, watch } from 'vue';
+import { decodeBase64ToText } from '@/utils/base64Text';
 import { downloadFile } from '@/utils/fileDownload';
 import { parseCSV } from '@/utils/csvParser';
 import { validateFileSize } from '@/utils/fileSizeValidator';
@@ -224,7 +225,7 @@ export default {
     const decodeText = () => {
       isLoading.value = true;
       try {
-        plainText.value = atob(encodedText.value);
+        plainText.value = decodeBase64ToText(encodedText.value);
       } catch (error) {
         console.error('Base64 decoding error:', error);
         plainText.value = 'Error: Invalid Base64 string. Please check your input.';

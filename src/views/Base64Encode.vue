@@ -105,6 +105,7 @@
 
 <script>
 import { computed, ref } from 'vue';
+import { encodeTextToBase64 } from '@/utils/base64Text';
 import { downloadFile } from '@/utils/fileDownload';
 import { validateFileSize } from '@/utils/fileSizeValidator';
 import { useClipboard } from '@/composables/useClipboard';
@@ -159,7 +160,7 @@ export default {
       isLoading.value = true;
 
       try {
-        encodedText.value = btoa(plainText.value);
+        encodedText.value = encodeTextToBase64(plainText.value);
         isLoading.value = false;
       } catch (error) {
         console.error('Encoding error:', error);
