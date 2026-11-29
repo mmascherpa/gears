@@ -12,9 +12,24 @@ export const ALGORITHM_EXTENSIONS = {
   openpgp: '.gpg',
 };
 
-/** Opens a crypto tool page and waits for the algorithm selector. */
+const HEADINGS = { encrypt: 'Encryption', decrypt: 'Decryption' };
+
+/**
+ * Opens a crypto tool page and waits until THAT page is rendered.
+ *
+ * Two traps this avoids (both caused the old "timing issues" skips):
+ * - A hash-only page.goto() (/#/encrypt -> /#/decrypt) is cancelled while a
+ *   Vuetify overlay such as the success snackbar is open: Vuetify's
+ *   close-on-back treats it as Back and restores the old route. Menu links
+ *   and the browser Back button are unaffected. Loading about:blank first
+ *   makes every openTool() a full, fresh page load.
+ * - Lazy-loaded views render asynchronously; the heading check guarantees
+ *   the test does not type into the previous page's fields.
+ */
 export async function openTool(page, tool) {
+  if (page.url() !== 'about:blank') await page.goto('about:blank');
   await page.goto(`/#/${tool}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(HEADINGS[tool]);
   await expect(algorithmRadio(page, 'jsAesCrypt')).toBeAttached();
 }
 
