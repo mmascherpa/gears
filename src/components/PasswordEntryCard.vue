@@ -68,33 +68,21 @@
           </template>
         </v-tooltip>
 
-        <v-tooltip text="Copy password" location="top">
-          <template v-slot:activator="{ props }">
-            <v-btn
-              v-bind="props"
-              icon
-              size="small"
-              variant="text"
-              @click="copyPassword"
-            >
-              <v-icon icon="mdi-content-copy" size="18"></v-icon>
-            </v-btn>
-          </template>
-        </v-tooltip>
+        <CopyButton
+          :text="entry.password"
+          label="Copy password"
+          @copied="emit('copy-success', 'Password copied')"
+          @error="(msg) => emit('copy-error', msg)"
+        />
 
-        <v-tooltip v-if="entry.username" text="Copy username" location="top">
-          <template v-slot:activator="{ props }">
-            <v-btn
-              v-bind="props"
-              icon
-              size="small"
-              variant="text"
-              @click="copyUsername"
-            >
-              <v-icon icon="mdi-account" size="18"></v-icon>
-            </v-btn>
-          </template>
-        </v-tooltip>
+        <CopyButton
+          v-if="entry.username"
+          :text="entry.username"
+          label="Copy username"
+          icon="mdi-account"
+          @copied="emit('copy-success', 'Username copied')"
+          @error="(msg) => emit('copy-error', msg)"
+        />
 
         <v-tooltip v-if="entry.url" text="Open URL" location="top">
           <template v-slot:activator="{ props }">
@@ -168,7 +156,7 @@
 
 <script setup>
 import { ref, computed, onBeforeUnmount } from 'vue';
-import { useClipboard } from '@/composables/useClipboard';
+import CopyButton from '@/components/CopyButton.vue';
 import TotpDisplay from '@/components/TotpDisplay.vue';
 
 const props = defineProps({
@@ -179,8 +167,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['edit', 'delete', 'copy-success', 'copy-error']);
-
-const { copyToClipboard } = useClipboard();
 
 // Local state
 const showPassword = ref(false);
@@ -248,22 +234,6 @@ function togglePassword() {
       visibilityTimeout = null;
     }, 10000);
   }
-}
-
-async function copyPassword() {
-  await copyToClipboard(
-    props.entry.password,
-    () => emit('copy-success', 'Password copied'),
-    (msg) => emit('copy-error', msg)
-  );
-}
-
-async function copyUsername() {
-  await copyToClipboard(
-    props.entry.username,
-    () => emit('copy-success', 'Username copied'),
-    (msg) => emit('copy-error', msg)
-  );
 }
 
 function confirmDelete() {

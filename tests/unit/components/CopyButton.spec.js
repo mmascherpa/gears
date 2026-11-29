@@ -5,15 +5,20 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { md2 } from 'vuetify/blueprints'
-import { VBtn, VIcon } from 'vuetify/components'
+import { VBtn, VIcon, VToolbar } from 'vuetify/components'
 import CopyButton from '@/components/CopyButton.vue'
 
 describe('CopyButton.vue', () => {
   let vuetify
 
   beforeEach(() => {
-    // Same blueprint as src/main.js, so rendered classes match the app
-    vuetify = createVuetify({ components, directives, blueprint: md2 })
+    // Same blueprint and VBtn defaults as src/main.js, so rendered classes match the app
+    vuetify = createVuetify({
+      components,
+      directives,
+      blueprint: md2,
+      defaults: { VBtn: { variant: 'elevated', elevation: 2 } },
+    })
     navigator.clipboard.writeText = vi.fn(() => Promise.resolve())
   })
 
@@ -82,10 +87,11 @@ describe('CopyButton.vue', () => {
   })
 
   /**
-   * Each existing hand-built copy button, rendered with the props it uses today,
-   * against the CopyButton configuration that replaces it. The button and icon
-   * must render identically. QrCodeGenerator is not listed: it copies an image
-   * with a labelled block button, which is not this component's job.
+   * Each formerly hand-built copy button, rendered with the props it used, in the
+   * parent that changes its defaults (v-toolbar sets VBtn variant="text"), against
+   * the CopyButton configuration that replaced it. The button and icon must render
+   * identically. QrCodeGenerator is not listed: it copies an image with a labelled
+   * block button, which is not this component's job.
    */
   describe('fits the existing hand-built copy buttons', () => {
     const SITES = [
@@ -100,9 +106,11 @@ describe('CopyButton.vue', () => {
         replacement: { size: 'default', variant: 'elevated', iconSize: 'default', flat: true },
       },
       {
+        // In a v-toolbar, so the old button was variant="text"; CopyButton's default matches
         site: 'HexViewer (Copy as Hex)',
         legacy: { btn: { icon: true, size: 'small' }, icon: {} },
-        replacement: { variant: 'elevated', iconSize: 'default', label: 'Copy as Hex' },
+        replacement: { iconSize: 'default', label: 'Copy as Hex' },
+        parent: (child) => h(VToolbar, { flat: true, color: 'primary', density: 'compact' }, () => child()),
       },
       {
         site: 'PasswordEntryCard (password)',
@@ -121,11 +129,11 @@ describe('CopyButton.vue', () => {
       },
     ]
 
-    for (const { site, legacy, replacement } of SITES) {
+    for (const { site, legacy, replacement, parent = (child) => child() } of SITES) {
       it(`renders like ${site}`, () => {
         const iconName = legacy.iconName || 'mdi-content-copy'
-        const before = mountWith(() => h(VBtn, legacy.btn, () => h(VIcon, { icon: iconName, ...legacy.icon })))
-        const after = mountWith(() => h(CopyButton, { text: 'x', ...replacement }))
+        const before = mountWith(() => parent(() => h(VBtn, legacy.btn, () => h(VIcon, { icon: iconName, ...legacy.icon }))))
+        const after = mountWith(() => parent(() => h(CopyButton, { text: 'x', ...replacement })))
 
         const [oldBtn, newBtn] = [before.find('button'), after.find('button')]
         expect(newBtn.classes()).toEqual(oldBtn.classes())

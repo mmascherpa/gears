@@ -56,20 +56,17 @@
           </template>
         </v-tooltip>
 
-        <!-- Copy button -->
-        <v-tooltip v-if="showCopy && modelValue" text="Copy to clipboard" location="top">
-          <template v-slot:activator="{ props }">
-            <v-btn
-              v-bind="props"
-              flat
-              icon
-              :class="copyButtonClass"
-              @click="$emit('copy')"
-              aria-label="Copy to clipboard">
-              <v-icon icon="mdi-content-copy"></v-icon>
-            </v-btn>
-          </template>
-        </v-tooltip>
+        <!-- Copy button (copies modelValue itself; the parent reports the outcome) -->
+        <CopyButton
+          v-if="showCopy && modelValue"
+          :text="modelValue"
+          size="default"
+          variant="elevated"
+          icon-size="default"
+          flat
+          :class="copyButtonClass"
+          @copied="$emit('copied', $event)"
+          @error="$emit('copy-error', $event)" />
 
         <!-- Download button (optional) -->
         <v-tooltip v-if="showDownload && modelValue" text="Download as file" location="top">
@@ -100,7 +97,9 @@
  * Provides a standardized layout for text input/output across all tool components.
  *
  * Features:
- * - Clipboard integration (paste/copy)
+ * - Clipboard integration: paste is emitted for the parent to handle; copy is done here
+ *   (via CopyButton), and the outcome is emitted as `copied` / `copy-error` with
+ *   useClipboard's standard messages, normally shown in the parent's snackbar
  * - Optional download button
  * - Loading state with spinner
  * - Consistent button positioning
@@ -119,9 +118,25 @@
  *   @paste="handlePaste"
  *   @clear="handleClear"
  * />
+ *
+ * @example
+ * <!-- Read-only output with a copy button -->
+ * <TextInputWithActions
+ *   v-model="encodedText"
+ *   :readonly="true"
+ *   :show-paste="false"
+ *   :show-clear="false"
+ *   @copied="showSnackbar($event, 'success')"
+ *   @copy-error="showSnackbar($event, 'error')"
+ * />
  */
+import CopyButton from '@/components/CopyButton.vue';
+
 export default {
   name: 'TextInputWithActions',
+  components: {
+    CopyButton
+  },
   props: {
     /**
      * Text content (v-model)
@@ -250,7 +265,16 @@ export default {
       default: ''
     }
   },
-  emits: ['update:modelValue', 'paste', 'clear', 'copy', 'download']
+  emits: [
+    'update:modelValue',
+    'paste',
+    'clear',
+    /** Copy succeeded; payload is the message to show */
+    'copied',
+    /** Copy failed; payload is the message to show */
+    'copy-error',
+    'download'
+  ]
 };
 </script>
 

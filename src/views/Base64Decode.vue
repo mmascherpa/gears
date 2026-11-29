@@ -70,7 +70,9 @@
           :show-paste="false"
           :show-clear="false"
           :show-copy="true"
-          test-id="output-text" />
+          test-id="output-text"
+          @copied="showSnackbar($event, 'success')"
+          @copy-error="showSnackbar($event, 'error')" />
       </v-card-text>
     </v-card>
 
@@ -429,6 +431,7 @@ export default {
       snackbar,
       snackbarColor,
       snackbarText,
+      showSnackbar,
 
       // Computed
       canDecodeFile,

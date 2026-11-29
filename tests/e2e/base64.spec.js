@@ -34,6 +34,18 @@ test.describe('Base64 Encoding and Decoding', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('VGVzdCBkYXRh');
   });
 
+  test('copies the decoded text to the clipboard', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openPage(page, 'base64-decode', 'Base64 Decoder');
+    await input(page).fill('SGVsbG8sIFdvcmxkIQ==');
+    await expect(output(page)).toHaveValue('Hello, World!');
+
+    await page.getByRole('button', { name: 'Copy to clipboard' }).click();
+
+    await expect(page.getByRole('status').filter({ hasText: /copied/i })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Hello, World!');
+  });
+
   test('starts with an empty output', async ({ page }) => {
     await openPage(page, 'base64-encode', 'Base64 Encoder');
     await expect(input(page)).toHaveValue('');

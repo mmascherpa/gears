@@ -11,20 +11,6 @@ import { createVuetify } from 'vuetify';
 import * as components from 'vuetify/components';
 import * as directives from 'vuetify/directives';
 
-// Mock useClipboard composable
-vi.mock('@/composables/useClipboard', () => ({
-  useClipboard: () => ({
-    copyToClipboard: vi.fn(async (text, onSuccess, onError) => {
-      try {
-        await navigator.clipboard.writeText(text);
-        onSuccess();
-      } catch (err) {
-        onError(err.message || 'Copy failed');
-      }
-    })
-  })
-}));
-
 describe('PasswordEntryCard.vue', () => {
   let vuetify;
 
@@ -179,37 +165,32 @@ describe('PasswordEntryCard.vue', () => {
   });
 
   describe('copy actions', () => {
-    it('emits copy-success when password is copied', async () => {
+    it('copies the password and emits copy-success', async () => {
       const wrapper = createWrapper();
 
-      // Find copy password button
-      const buttons = wrapper.findAll('button');
-      const copyBtn = buttons.find(b => b.html().includes('mdi-content-copy'));
+      await wrapper.get('button[aria-label="Copy password"]').trigger('click');
+      await flushPromises();
 
-      if (copyBtn) {
-        await copyBtn.trigger('click');
-        await flushPromises();
-
-        expect(wrapper.emitted('copy-success')).toBeTruthy();
-        expect(wrapper.emitted('copy-success')[0]).toEqual(['Password copied']);
-      }
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('secretpassword123');
+      expect(wrapper.emitted('copy-success')).toEqual([['Password copied']]);
       wrapper.unmount();
     });
 
-    it('emits copy-success when username is copied', async () => {
+    it('copies the username and emits copy-success', async () => {
       const wrapper = createWrapper();
 
-      // Find copy username button (mdi-account)
-      const buttons = wrapper.findAll('button');
-      const copyUsernameBtn = buttons.find(b => b.html().includes('mdi-account'));
+      await wrapper.get('button[aria-label="Copy username"]').trigger('click');
+      await flushPromises();
 
-      if (copyUsernameBtn) {
-        await copyUsernameBtn.trigger('click');
-        await flushPromises();
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('testuser');
+      expect(wrapper.emitted('copy-success')).toEqual([['Username copied']]);
+      wrapper.unmount();
+    });
 
-        expect(wrapper.emitted('copy-success')).toBeTruthy();
-        expect(wrapper.emitted('copy-success')[0]).toEqual(['Username copied']);
-      }
+    it('has no copy username button when the entry has no username', () => {
+      const wrapper = createWrapper({ entry: { ...mockEntry, username: '' } });
+
+      expect(wrapper.find('button[aria-label="Copy username"]').exists()).toBe(false);
       wrapper.unmount();
     });
 
@@ -218,15 +199,11 @@ describe('PasswordEntryCard.vue', () => {
 
       const wrapper = createWrapper();
 
-      const buttons = wrapper.findAll('button');
-      const copyBtn = buttons.find(b => b.html().includes('mdi-content-copy'));
+      await wrapper.get('button[aria-label="Copy password"]').trigger('click');
+      await flushPromises();
 
-      if (copyBtn) {
-        await copyBtn.trigger('click');
-        await flushPromises();
-
-        expect(wrapper.emitted('copy-error')).toBeTruthy();
-      }
+      expect(wrapper.emitted('copy-error')).toEqual([['❌ Failed to copy to clipboard']]);
+      expect(wrapper.emitted('copy-success')).toBeUndefined();
       wrapper.unmount();
     });
   });
