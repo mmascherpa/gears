@@ -1,346 +1,176 @@
 import { test, expect } from '@playwright/test';
+import { readdirSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import {
+  encryptedTextInput,
+  fillPassword,
+  openTool,
+  outputText,
+  plainTextInput,
+} from './cryptoPage.js';
 
 /**
  * Offline PWA Tests
- * Critical for verifying service worker caching and offline functionality
+ * Verify service worker precaching and that the app really works without a
+ * network: every offline check is a full page load served by the service
+ * worker, and asserts the specific page rendered (Chrome's own offline error
+ * page also "has text", so checking for any content proves nothing).
  */
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_ASSETS = path.join(__dirname, '../../dist/assets');
+
+const PAGES = [
+  { path: '/#/', heading: /SlurmTools/ },
+  { path: '/#/base64-encode', heading: 'Base64 Encoder' },
+  { path: '/#/base64-decode', heading: 'Base64 Decoder' },
+  { path: '/#/encrypt', heading: 'Encryption' },
+  { path: '/#/decrypt', heading: 'Decryption' },
+  { path: '/#/password-generator', heading: 'Password Generator' },
+  { path: '/#/hex-viewer', heading: 'Hex Viewer' },
+  { path: '/#/about', heading: 'About Slurm Tools' },
+];
+
+/** Waits until the service worker is active and controls the page. */
+async function waitForServiceWorker(page) {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
+    await page.reload();
+  }
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+}
+
+/** Full page load (not a same-document hash change), so the SW must serve it. */
+async function loadPage(page, url) {
+  await page.goto('about:blank');
+  await page.goto(url);
+}
+
+const heading = (page) => page.getByRole('heading', { level: 1 });
+
 test.describe('Offline PWA Functionality', () => {
-  test('should load service worker', async ({ page }) => {
-    await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
-
-    const swRegistration = await page.evaluate(() => {
-      return navigator.serviceWorker.getRegistrations().then((regs) => regs.length > 0);
-    });
-
-    expect(swRegistration).toBe(true);
+  test.afterEach(async ({ context }) => {
+    await context.setOffline(false);
   });
 
-  test('should cache assets on first visit', async ({ page }) => {
+  test('registers a service worker that controls the page', async ({ page }) => {
     await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
-
-    const cacheNames = await page.evaluate(() => {
-      return caches.keys();
-    });
-
-    expect(cacheNames.length).toBeGreaterThan(0);
-    // Should have a cache with name pattern like "slurm-cache-*"
-    const hasCache = cacheNames.some((name) => name.includes('slurm-cache'));
-    expect(hasCache).toBe(true);
+    await waitForServiceWorker(page);
+    expect(await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((r) => r.length))).toBe(1);
   });
 
-  test('should work offline after initial load', async ({ page }) => {
-    // First load online
+  test('precaches every built asset, including both crypto workers', async ({ page }) => {
     await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
+    await waitForServiceWorker(page);
 
-    // Go offline
-    await page.context().setOffline(true);
+    const assets = readdirSync(DIST_ASSETS).map((f) => `/assets/${f}`);
+    expect(assets.some((a) => a.includes('cryptoWorker'))).toBe(true);
 
-    // Navigate to different page (should load from cache)
-    await page.goto('/#/base64-encode');
-    await page.waitForTimeout(2000);
+    const missing = await page.evaluate(async (urls) => {
+      const results = await Promise.all(urls.map(async (u) => [u, Boolean(await caches.match(u))]));
+      return results.filter(([, cached]) => !cached).map(([u]) => u);
+    }, [...assets, '/worker.js', '/libs/aes_crypt.min.js', '/providers/JsAesCryptWorkerProvider.js', '/index.html']);
 
-    // Page should load and be interactive
-    const body = page.locator('body');
-    const bodyVisible = await body.isVisible().catch(() => false);
-
-    expect(bodyVisible).toBe(true);
-
-    // Go back online
-    await page.context().setOffline(false);
+    expect(missing).toEqual([]);
   });
 
-  test('should serve main app page from cache offline', async ({ page }) => {
+  test('keeps exactly one versioned cache', async ({ page }) => {
     await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
+    await waitForServiceWorker(page);
+    const names = await page.evaluate(() => caches.keys());
+    expect(names.filter((n) => n.startsWith('slurm-cache'))).toHaveLength(1);
+  });
 
-    // Go offline
-    await page.context().setOffline(true);
+  test('reloads the app from cache while offline', async ({ page, context }) => {
+    await page.goto('/#/');
+    await waitForServiceWorker(page);
 
-    // Reload
+    await context.setOffline(true);
     await page.reload();
-    await page.waitForTimeout(1000);
 
-    // Home page should still load
-    const content = page.locator('body');
-    const text = await content.textContent();
-
-    expect(text).toBeTruthy();
-
-    await page.context().setOffline(false);
+    await expect(heading(page)).toHaveText(/SlurmTools/);
   });
 
-  test('should perform encryption offline', async ({ page }) => {
-    // Load page online first to cache
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('opens every tool page offline', async ({ page, context }) => {
+    // Only the home page is visited online: every other route's lazy-loaded
+    // chunk must come from the precache, not from an earlier visit
+    await page.goto('/#/');
+    await waitForServiceWorker(page);
+    await context.setOffline(true);
 
-    // Go offline
-    await page.context().setOffline(true);
-
-    // Reload
-    await page.reload();
-    await page.waitForTimeout(1500);
-
-    const plainText = 'Offline test';
-    const password = 'OfflinePassword123!';
-
-    // Try to encrypt
-    const textInput = page.locator('textarea').first();
-    await textInput.fill(plainText);
-
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(password);
-    await passwordInputs.last().fill(password);
-
-    // Wait for encryption to process
-    await page.waitForTimeout(2500);
-
-    // Should produce encrypted output even offline
-    const output = page.locator('[data-testid="output-text"]').last();
-    const encrypted = await output.locator('textarea').inputValue();
-
-    expect(encrypted).toBeTruthy();
-
-    await page.context().setOffline(false);
+    for (const { path: url, heading: expected } of PAGES) {
+      await loadPage(page, url);
+      await expect(heading(page), url).toHaveText(expected);
+    }
   });
 
-  test.skip('should perform decryption offline', async ({ page }) => {
-    // SKIPPED: AES decryption after page navigation has timing issues with Vue reactivity
-    // The Web Worker-based decryption with 800ms debounce doesn't reliably trigger after
-    // cross-page navigation in Playwright tests. This edge-case workflow (encrypt on one
-    // page, navigate, then decrypt offline) is not typical user behavior. Other offline
-    // PWA tests (encryption, caching, navigation) provide adequate coverage.
-    const plainText = 'Decrypt me offline';
+  test('navigates through the menu to an unvisited page offline', async ({ page, context }) => {
+    await page.goto('/#/');
+    await waitForServiceWorker(page);
+    await context.setOffline(true);
+
+    await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
+    await page.locator('.nav-drawer').getByText('Password Generator', { exact: true }).click();
+
+    await expect(heading(page)).toHaveText('Password Generator');
+  });
+
+  test('encrypts text offline', async ({ page, context }) => {
+    await page.goto('/#/');
+    await waitForServiceWorker(page);
+    await context.setOffline(true);
+
+    await openTool(page, 'encrypt');
+    await fillPassword(page, 'OfflinePassword123!');
+    await plainTextInput(page).fill('Offline test');
+
+    await expect(outputText(page)).toHaveValue(/^QUVTAg/, { timeout: 10000 });
+  });
+
+  test('decrypts text offline', async ({ page, context }) => {
+    const plain = 'Decrypt me offline';
     const password = 'OfflineDecrypt123!';
 
     // Encrypt while online
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+    await openTool(page, 'encrypt');
+    await waitForServiceWorker(page);
+    await fillPassword(page, password);
+    await plainTextInput(page).fill(plain);
+    await expect(outputText(page)).toHaveValue(/^QUVTAg/, { timeout: 10000 });
+    const encrypted = await outputText(page).inputValue();
 
-    const textInput = page.locator('textarea').first();
-    await textInput.fill(plainText);
+    // Decrypt on a page loaded entirely from cache
+    await context.setOffline(true);
+    await openTool(page, 'decrypt');
+    await fillPassword(page, password);
+    await encryptedTextInput(page).fill(encrypted);
 
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(password);
-    await passwordInputs.last().fill(password);
-
-    await page.waitForTimeout(2500);
-
-    const encryptOutput = page.locator('[data-testid="output-text"]').last();
-    const encrypted = await encryptOutput.locator('textarea').inputValue();
-
-    expect(encrypted).toBeTruthy();
-
-    // Navigate to decrypt page while still online
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
-
-    // Wait for Vue app to fully mount
-    await page.waitForTimeout(500);
-
-    // Wait for page to be ready
-    await page.locator('[data-testid="page-title"]').waitFor({ state: 'visible' });
-
-    // Now go offline
-    await page.context().setOffline(true);
-
-    // Perform decryption offline
-    const decryptInput = page.locator('textarea').first();
-    await decryptInput.waitFor({ state: 'visible' });
-    await decryptInput.waitFor({ state: 'attached' });
-
-    // Ensure element is ready by clicking and waiting
-    await decryptInput.click();
-    await page.waitForTimeout(100);
-
-    // Now use fill which should work on a fresh page
-    await decryptInput.fill(encrypted);
-
-    // Wait for Vue to register the encrypted text
-    await page.waitForTimeout(300);
-
-    const decryptPassword = page.locator('input[type="password"]').first();
-    await decryptPassword.fill(password);
-
-    // Wait for debounced decryption (800ms debounce + worker processing)
-    await page.waitForTimeout(3000);
-
-    // Wait for decryption to complete while offline
-    await page.waitForFunction(
-      (expectedText) => {
-        const textareas = Array.from(document.querySelectorAll('textarea[readonly]'));
-        return textareas.some(ta => ta.value.includes(expectedText.substring(0, 5)));
-      },
-      plainText,
-      { timeout: 10000 }
-    );
-
-    const decryptOutput = page.locator('[data-testid="output-text"]').last();
-    const decrypted = await decryptOutput.locator('textarea').inputValue();
-
-    expect(decrypted).toBe(plainText);
-
-    await page.context().setOffline(false);
+    await expect(outputText(page)).toHaveValue(plain, { timeout: 10000 });
   });
 
-  test('should access all tool pages offline', async ({ page }) => {
-    const toolPaths = [
-      '/#/',
-      '/#/base64-encode',
-      '/#/base64-decode',
-      '/#/encrypt',
-      '/#/decrypt',
-      '/#/password-generator',
-      '/#/about'
-    ];
-
-    // Load all pages online first
-    for (const path of toolPaths) {
-      await page.goto(path);
-      await page.waitForLoadState('networkidle');
-    }
-
-    // Go offline
-    await page.context().setOffline(true);
-
-    // Visit each page again offline
-    for (const path of toolPaths) {
-      await page.goto(path);
-      await page.waitForTimeout(500);
-
-      const content = page.locator('body');
-      const text = await content.textContent();
-
-      expect(text).toBeTruthy();
-    }
-
-    await page.context().setOffline(false);
-  });
-
-  test('should have web worker cached for crypto operations', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    // Check if worker script is cached
-    const workerCached = await page.evaluate(() => {
-      return caches.open('slurm-cache').then((cache) => {
-        return cache.keys().then((requests) => {
-          return requests.some((req) =>
-            req.url.includes('worker.js') || req.url.includes('crypto')
-          );
-        });
-      }).catch(() => false);
-    });
-
-    // Worker might be inline or cached, but app should work without network
-    expect(typeof workerCached).toBe('boolean');
-  });
-
-  test('should handle cache updates gracefully', async ({ page }) => {
+  test('serves a manifest with an app name', async ({ page }) => {
     await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
-
-    const cacheNameBefore = await page.evaluate(() => {
-      return caches.keys().then((names) =>
-        names.find((n) => n.includes('slurm-cache'))
-      );
-    });
-
-    expect(cacheNameBefore).toBeTruthy();
-
-    // Navigate around to ensure caching
-    await page.goto('/#/base64-encode');
-    await page.waitForLoadState('networkidle');
-
-    const cacheNameAfter = await page.evaluate(() => {
-      return caches.keys().then((names) =>
-        names.find((n) => n.includes('slurm-cache'))
-      );
-    });
-
-    expect(cacheNameAfter).toBeTruthy();
-  });
-
-  test('should provide offline indicator or notification', async ({ page }) => {
-    await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
-
-    // Go offline
-    await page.context().setOffline(true);
-
-    await page.waitForTimeout(1000);
-
-    // Check if there's any offline indicator
-    // Some apps show a banner, others rely on UI state
-    const offlineIndicator = page.locator('[data-testid="offline"], .offline-indicator');
-    const indicatorVisible = await offlineIndicator.isVisible().catch(() => false);
-
-    // Optional: offline indicator might not be present
-    // Just verify app is still functional
-    const appContent = page.locator('#app');
-    const appVisible = await appContent.isVisible();
-
-    expect(appVisible).toBe(true);
-
-    await page.context().setOffline(false);
-  });
-
-  test('should validate that manifest.json is accessible', async ({ page }) => {
-    await page.goto('/#/');
-    await page.waitForLoadState('networkidle');
-
-    const manifestUrl = await page.evaluate(() => {
-      const link = document.querySelector('link[rel="manifest"]');
-      return link ? link.href : null;
-    });
-
+    const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute('href');
     expect(manifestUrl).toBeTruthy();
 
-    // Try to fetch manifest
-    const manifestData = await page.evaluate(async (url) => {
-      try {
-        const response = await fetch(url);
-        const data = await response.json();
-        return data;
-      } catch {
-        return null;
-      }
-    }, manifestUrl);
-
-    expect(manifestData).toBeTruthy();
-    expect(manifestData.name || manifestData.short_name).toBeTruthy();
+    const response = await page.request.get(new URL(manifestUrl, page.url()).href);
+    expect(response.ok()).toBe(true);
+    const manifest = await response.json();
+    expect(manifest.name || manifest.short_name).toBeTruthy();
   });
 
-  test('should maintain state across offline/online transitions', async ({ page }) => {
+  test('keeps entered text across offline/online transitions', async ({ page, context }) => {
     await page.goto('/#/base64-encode');
-    await page.waitForLoadState('networkidle');
+    await expect(heading(page)).toHaveText('Base64 Encoder');
 
-    const testText = 'State test';
     const textInput = page.locator('textarea').first();
-    await textInput.fill(testText);
+    await textInput.fill('State test');
 
-    await page.waitForTimeout(500);
+    await context.setOffline(true);
+    await expect(textInput).toHaveValue('State test');
 
-    // Go offline
-    await page.context().setOffline(true);
-
-    await page.waitForTimeout(300);
-
-    // State should persist
-    const currentValue = await textInput.inputValue();
-    expect(currentValue).toBe(testText);
-
-    // Go back online
-    await page.context().setOffline(false);
-
-    await page.waitForTimeout(300);
-
-    // State should still be there
-    const stillThere = await textInput.inputValue();
-    expect(stillThere).toBe(testText);
+    await context.setOffline(false);
+    await expect(textInput).toHaveValue('State test');
   });
 });
