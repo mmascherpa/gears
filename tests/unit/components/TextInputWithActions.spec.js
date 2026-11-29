@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import TextInputWithActions from '@/components/TextInputWithActions.vue'
+import CopyButton from '@/components/CopyButton.vue'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
@@ -13,6 +14,7 @@ describe('TextInputWithActions.vue', () => {
       components,
       directives,
     })
+    navigator.clipboard.writeText = vi.fn(() => Promise.resolve())
   })
 
   const createWrapper = (props = {}) => {
@@ -332,7 +334,7 @@ describe('TextInputWithActions.vue', () => {
       expect(wrapper.emitted('clear')).toBeTruthy()
     })
 
-    it('should emit copy event when copy button is clicked', async () => {
+    it('should copy its text and emit copied with the message when copy button is clicked', async () => {
       const wrapper = createWrapper({
         modelValue: 'Content',
         showCopy: true
@@ -340,8 +342,26 @@ describe('TextInputWithActions.vue', () => {
       const copyButtons = wrapper.findAll('[aria-label="Copy to clipboard"]')
 
       await copyButtons[0].trigger('click')
+      await flushPromises()
 
-      expect(wrapper.emitted('copy')).toBeTruthy()
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Content')
+      expect(wrapper.emitted('copied')).toEqual([['✓ Copied to clipboard!']])
+      expect(wrapper.emitted('copy-error')).toBeUndefined()
+    })
+
+    it('should emit copy-error with the message when the clipboard refuses', async () => {
+      navigator.clipboard.writeText = vi.fn(() => Promise.reject(new Error('denied')))
+      const wrapper = createWrapper({
+        modelValue: 'Content',
+        showCopy: true
+      })
+      const copyButtons = wrapper.findAll('[aria-label="Copy to clipboard"]')
+
+      await copyButtons[0].trigger('click')
+      await flushPromises()
+
+      expect(wrapper.emitted('copy-error')).toEqual([['❌ Failed to copy to clipboard']])
+      expect(wrapper.emitted('copied')).toBeUndefined()
     })
 
     it('should emit download event when download button is clicked', async () => {
@@ -383,9 +403,9 @@ describe('TextInputWithActions.vue', () => {
         modelValue: 'Content',
         showCopy: true
       })
-      const tooltips = wrapper.findAllComponents({ name: 'VTooltip' })
-      const copyTooltip = tooltips.find(t => t.props('text') === 'Copy to clipboard')
-      expect(copyTooltip).toBeTruthy()
+      const copyButton = wrapper.findComponent(CopyButton)
+      expect(copyButton.props('label')).toBe('Copy to clipboard')
+      expect(copyButton.findComponent({ name: 'VTooltip' }).exists()).toBe(true)
     })
 
     it('should have "Download as file" tooltip on download button', () => {

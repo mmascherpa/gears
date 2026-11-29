@@ -375,7 +375,8 @@
           :show-clear="false"
           :show-copy="true"
           test-id="output-text"
-          @copy="handleCopy"
+          @copied="showSnackbar($event, 'success')"
+          @copy-error="showSnackbar($event, 'error')"
         />
       </v-card-text>
     </v-card>
@@ -473,7 +474,7 @@ export default {
 
     // Composables
     const { snackbar, snackbarColor, snackbarText, showSnackbar } = useSnackbar();
-    const { copyToClipboard, pasteFromClipboard } = useClipboard();
+    const { pasteFromClipboard } = useClipboard();
     const { announceToScreenReader } = useFocusManagement();
     const { preferences } = usePreferences('encrypt', {
       selectedAlgorithm: 'jsAesCrypt'
@@ -705,17 +706,6 @@ export default {
     };
 
     /**
-     * Copies encrypted text to clipboard.
-     */
-    const handleCopy = async () => {
-      await copyToClipboard(
-        encryptedText.value,
-        (message) => showSnackbar(message, 'success'),
-        (message) => showSnackbar(message, 'error')
-      );
-    };
-
-    /**
      * Pastes text from clipboard.
      */
     const handlePaste = async () => {
@@ -792,6 +782,7 @@ export default {
       snackbar,
       snackbarColor,
       snackbarText,
+      showSnackbar,
 
       // Computed
       canEncrypt,
@@ -805,7 +796,6 @@ export default {
       clearOutputs,
       clearPlainText,
       encryptFile,
-      handleCopy,
       handleFileValidation,
       handlePaste,
       handlePlainTextChange

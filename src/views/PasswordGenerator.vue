@@ -300,19 +300,15 @@
               hide-details></v-text-field>
           </v-col>
           <v-col class="ml-2" cols="auto">
-            <v-tooltip text="Copy to clipboard" location="top">
-              <template v-slot:activator="{ props }">
-                <v-btn
-                  v-bind="props"
-                  flat
-                  icon
-                  aria-label="Copy to clipboard"
-                  @click="handleCopy"
-                  v-show="!!generatedPassword">
-                  <v-icon icon="mdi-content-copy"></v-icon>
-                </v-btn>
-              </template>
-            </v-tooltip>
+            <CopyButton
+              v-show="!!generatedPassword"
+              :text="generatedPassword"
+              size="default"
+              variant="elevated"
+              icon-size="default"
+              flat
+              @copied="showSnackbar($event, 'success')"
+              @error="showSnackbar($event, 'error')" />
           </v-col>
         </v-row>
       </v-card-text>
@@ -346,9 +342,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { generatePassword } from '@/utils/passwordGenerator';
 import { generatePassphrase, calculatePassphraseEntropy, SEPARATORS, CAPITALIZATION, SPECIAL_POSITION } from '@/utils/passphraseGenerator';
 import { getPassphraseSuggestions } from '@/utils/passwordStrength';
-import { useClipboard } from '@/composables/useClipboard';
 import { usePreferences } from '@/composables/usePreferences';
 import { useSnackbar } from '@/composables/useSnackbar';
+import CopyButton from '@/components/CopyButton.vue';
 import EducationalAlert from '@/components/EducationalAlert.vue';
 import LearnMorePanel from '@/components/LearnMorePanel.vue';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator.vue';
@@ -358,6 +354,7 @@ import ToolPageHeader from '@/components/ToolPageHeader.vue';
 export default {
   name: 'PasswordGenerator',
   components: {
+    CopyButton,
     EducationalAlert,
     LearnMorePanel,
     PasswordStrengthIndicator,
@@ -370,7 +367,6 @@ export default {
 
     // Composables
     const { snackbar, snackbarText, snackbarColor, showSnackbar } = useSnackbar();
-    const { copyToClipboard } = useClipboard();
     const { preferences } = usePreferences('password-generator', {
       // Mode selection
       mode: 'random',
@@ -495,17 +491,6 @@ export default {
       }
     };
 
-    /**
-     * Handles copying password to clipboard
-     */
-    const handleCopy = async () => {
-      await copyToClipboard(
-        generatedPassword.value,
-        (message) => showSnackbar(message, 'success'),
-        (message) => showSnackbar(message, 'error')
-      );
-    };
-
     // Watchers
     watch(
       () => [
@@ -550,6 +535,7 @@ export default {
       snackbar,
       snackbarColor,
       snackbarText,
+      showSnackbar,
 
       // Computed
       hasCharacterTypeSelected,
@@ -558,8 +544,7 @@ export default {
       isPassphraseMode,
 
       // Methods
-      generateNewPassword,
-      handleCopy
+      generateNewPassword
     };
   }
 };

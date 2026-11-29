@@ -20,21 +20,14 @@
         <span class="text-caption">{{ timeRemaining }}</span>
       </v-progress-circular>
 
-      <!-- Copy Button -->
-      <v-tooltip text="Copy 2FA code" location="top">
-        <template v-slot:activator="{ props }">
-          <v-btn
-            v-bind="props"
-            icon
-            size="small"
-            variant="text"
-            @click="copyCode"
-            :disabled="!isValid || isGenerating"
-          >
-            <v-icon icon="mdi-content-copy" size="18"></v-icon>
-          </v-btn>
-        </template>
-      </v-tooltip>
+      <!-- Copy Button (nothing to copy while the code is the placeholder) -->
+      <CopyButton
+        :text="copyableCode"
+        label="Copy 2FA code"
+        :disabled="!isValid || isGenerating"
+        @copied="emit('copy-success', '2FA code copied')"
+        @error="(msg) => emit('copy-error', msg)"
+      />
     </div>
 
     <!-- Error Message -->
@@ -47,7 +40,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, toRef } from 'vue';
 import { useTotp } from '@/composables/useTotp';
-import { useClipboard } from '@/composables/useClipboard';
+import CopyButton from '@/components/CopyButton.vue';
 
 const props = defineProps({
   secret: {
@@ -57,8 +50,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['copy-success', 'copy-error']);
-
-const { copyToClipboard } = useClipboard();
 
 // Create a reactive ref from the prop for useTotp
 const secretRef = toRef(props, 'secret');
@@ -82,18 +73,8 @@ const formattedCode = computed(() => {
   return code.value;
 });
 
-// Copy TOTP code to clipboard
-async function copyCode() {
-  if (!isValid.value || code.value === '------') {
-    return;
-  }
-
-  await copyToClipboard(
-    code.value,
-    (msg) => emit('copy-success', '2FA code copied'),
-    (msg) => emit('copy-error', msg)
-  );
-}
+// The code to copy, or '' while it is the '------' placeholder
+const copyableCode = computed(() => (code.value === '------' ? '' : code.value));
 
 // Watch for secret changes to start/stop timer
 watch(

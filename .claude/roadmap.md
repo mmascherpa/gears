@@ -968,7 +968,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 - Phase 12 (Accessibility/i18n): 0% (0/2)
 - Phase 13 (Future): 0% (0/2)
 
-**Test suite (2026-11-29)**: 1,395 unit tests in 44 files, all passing; ~36% line coverage over all of `src/`, enforced as a CI floor. 130 E2E tests in 12 files: all pass, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
+**Test suite (2026-11-29)**: 1,418 unit tests in 46 files, all passing; ~36% line coverage over all of `src/`, enforced as a CI floor. 131 E2E tests in 12 files: all pass, none skipped (stable over repeated runs with retries off). An E2E guard in CI rejects tests that cannot fail.
 
 ---
 

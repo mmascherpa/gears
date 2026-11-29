@@ -356,10 +356,12 @@
           </span>
         </v-toolbar-title>
         <v-spacer />
-        <v-btn icon size="small" aria-label="Copy as Hex" @click="handleCopyHex">
-          <v-icon>mdi-content-copy</v-icon>
-          <v-tooltip activator="parent" location="top">Copy as Hex</v-tooltip>
-        </v-btn>
+        <CopyButton
+          :text="byteInterpretation.hexString"
+          label="Copy as Hex"
+          icon-size="default"
+          @copied="showSnackbar('✅ Hex data copied to clipboard', 'success')"
+          @error="showSnackbar('❌ Failed to copy', 'error')" />
         <v-btn icon size="small" aria-label="Export Selection" @click="handleExportSelection">
           <v-icon>mdi-download</v-icon>
           <v-tooltip activator="parent" location="top">Export Selection</v-tooltip>
@@ -445,12 +447,12 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { parseDecimalOffset, parseHexOffset } from '@/utils/hexFormatter';
 import { formatFileSize } from '@/utils/fileSizeValidator';
 import { detectFileType, signatureToHex } from '@/utils/fileSignatures';
-import { useClipboard } from '@/composables/useClipboard';
 import { useHexViewer } from '@/composables/useHexViewer';
 import { usePreferences } from '@/composables/usePreferences';
 import { useSnackbar } from '@/composables/useSnackbar';
 import { useVirtualScroll } from '@/composables/useVirtualScroll';
 import CardSectionHeader from '@/components/CardSectionHeader.vue';
+import CopyButton from '@/components/CopyButton.vue';
 import FileUpload from '@/components/FileUpload.vue';
 import LearnMorePanel from '@/components/LearnMorePanel.vue';
 import SharedSnackbar from '@/components/SharedSnackbar.vue';
@@ -461,6 +463,7 @@ export default {
 
   components: {
     CardSectionHeader,
+    CopyButton,
     FileUpload,
     LearnMorePanel,
     SharedSnackbar,
@@ -473,7 +476,6 @@ export default {
 
     // Composables
     const { snackbar, snackbarColor, snackbarText, showSnackbar } = useSnackbar();
-    const { copyToClipboard } = useClipboard();
     const { preferences } = usePreferences('hex-viewer', {
       bytesPerRow: 16,
       offsetFormat: 'hex'
@@ -694,20 +696,6 @@ export default {
       const offset = previousMatch();
       if (offset !== undefined) {
         scrollToOffset(offset, bytesPerRow.value);
-      }
-    };
-
-    /**
-     * Handles copy selection as hex
-     */
-    const handleCopyHex = async () => {
-      if (!byteInterpretation.value.hexString) return;
-
-      const success = await copyToClipboard(byteInterpretation.value.hexString);
-      if (success) {
-        showSnackbar('✅ Hex data copied to clipboard', 'success');
-      } else {
-        showSnackbar('❌ Failed to copy', 'error');
       }
     };
 
@@ -947,6 +935,7 @@ export default {
       snackbar,
       snackbarColor,
       snackbarText,
+      showSnackbar,
 
       // Computed
       detectedSignatureHex,
@@ -962,7 +951,6 @@ export default {
       handleByteClick,
       handleByteMouseDown,
       handleByteMouseEnter,
-      handleCopyHex,
       handleExportSelection,
       handleJumpToBookmark,
       handleJumpToOffset,

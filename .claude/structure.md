@@ -39,6 +39,7 @@ src/
 ├── Slurm.vue               # Root layout component with theme toggle (313 lines)
 ├── components/             # Reusable Vue components
 │   ├── CardSectionHeader.vue          # Reusable card section header (79 lines)
+│   ├── CopyButton.vue                 # Icon button + tooltip that copies a text value
 │   ├── FileUploadWithValidation.vue   # File upload with validation (230 lines)
 │   ├── PasswordStrengthIndicator.vue  # Password strength meter (140 lines)
 │   ├── SharedSnackbar.vue             # Reusable snackbar (76 lines)
@@ -379,7 +380,7 @@ scripts/
 
 **Key Methods/Functions**:
 - `generateNewPassword()` - Creates new password using Web Crypto API with secure randomness
-- `handleCopy()` - Copies password to clipboard with snackbar feedback
+- Copy button is a `CopyButton` (copies the password; snackbar feedback)
 
 **Key Features**:
 - Compact 2-column layout (50% less vertical space than original)
@@ -490,7 +491,8 @@ scripts/
 - `update:modelValue` - Text content updates
 - `paste` - Paste button clicked
 - `clear` - Clear button clicked
-- `copy` - Copy button clicked
+- `copied` - Copy succeeded (payload: message for the snackbar). The copy button is a `CopyButton` that copies `modelValue` itself
+- `copy-error` - Copy failed (payload: message for the snackbar)
 - `download` - Download button clicked
 
 **Key Features**:

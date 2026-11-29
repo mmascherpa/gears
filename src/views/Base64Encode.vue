@@ -74,7 +74,8 @@
           :show-clear="false"
           :show-copy="true"
           test-id="output-text"
-          @copy="handleCopy" />
+          @copied="showSnackbar($event, 'success')"
+          @copy-error="showSnackbar($event, 'error')" />
       </v-card-text>
     </v-card>
 
@@ -140,7 +141,7 @@ export default {
 
     // Composables
     const { snackbar, snackbarText, snackbarColor, showSnackbar } = useSnackbar();
-    const { copyToClipboard, pasteFromClipboard } = useClipboard();
+    const { pasteFromClipboard } = useClipboard();
 
     // Computed Properties
     const canEncodeFile = computed(() => {
@@ -196,17 +197,6 @@ export default {
           showSnackbar(message, 'success');
           scheduleEncode();
         },
-        (message) => showSnackbar(message, 'error')
-      );
-    };
-
-    /**
-     * Handles copying encoded text to clipboard
-     */
-    const handleCopy = async () => {
-      await copyToClipboard(
-        encodedText.value,
-        (message) => showSnackbar(message, 'success'),
         (message) => showSnackbar(message, 'error')
       );
     };
@@ -289,6 +279,7 @@ export default {
       snackbar,
       snackbarColor,
       snackbarText,
+      showSnackbar,
 
       // Computed
       canEncodeFile,
@@ -296,7 +287,6 @@ export default {
       // Methods
       encodeFile,
       handleClear,
-      handleCopy,
       handleFileValidation,
       handlePaste,
       scheduleEncode
