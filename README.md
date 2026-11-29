@@ -129,8 +129,8 @@ Service Worker updates automatically on each build:
 The site is built and deployed by GitHub Actions (`.github/workflows/ci-cd.yml`). Every push to `main`:
 
 1. Runs the unit tests and builds the production bundle into `./dist/`
-2. Deploys `./dist/` to GitHub Pages at [gears.slurm.it](https://gears.slurm.it)
-3. Runs the E2E tests and Lighthouse CI audits (informational, they don't block the deploy)
+2. Runs the E2E tests (blocking)
+3. Deploys `./dist/` to GitHub Pages at [gears.slurm.it](https://gears.slurm.it) if both pass
 
 Pull requests run the unit tests, build and E2E tests without deploying. The custom domain is set by `public/CNAME` and the GitHub Pages settings; `public/robots.txt` keeps crawlers out.
 
