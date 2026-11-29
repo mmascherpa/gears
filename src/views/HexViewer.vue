@@ -356,11 +356,11 @@
           </span>
         </v-toolbar-title>
         <v-spacer />
-        <v-btn icon size="small" @click="handleCopyHex">
+        <v-btn icon size="small" aria-label="Copy as Hex" @click="handleCopyHex">
           <v-icon>mdi-content-copy</v-icon>
           <v-tooltip activator="parent" location="top">Copy as Hex</v-tooltip>
         </v-btn>
-        <v-btn icon size="small" @click="handleExportSelection">
+        <v-btn icon size="small" aria-label="Export Selection" @click="handleExportSelection">
           <v-icon>mdi-download</v-icon>
           <v-tooltip activator="parent" location="top">Export Selection</v-tooltip>
         </v-btn>
