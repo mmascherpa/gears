@@ -986,6 +986,7 @@ Resolved since originally listed: Vitest + Playwright test infrastructure (2025-
 **Tier 2: Data durability & trust (≈1-2 days)**
 4. **Request persistent storage** (`navigator.storage.persist()`) for the Password Manager vault. Without it, browsers may evict IndexedDB under storage pressure (and Safari's 7-day cap on script-writable storage applies to sites not added to the Home Screen), which loses the vault. Pair with a "last exported" indicator
 5. **Dependency hygiene**: Dependabot/Renovate plus `npm audit` in CI for the crypto dependencies (openpgp, rage-wasm, piexifjs, exifr)
+   - 2026-11-29: `npm audit` went from 25 (3 critical) to 7 (1 high, 6 moderate) by bumping vue 3.5, vitest 4.1, vite 5.4, happy-dom 21, sharp 0.35. `npm audit --omit=dev` is clean. Remaining: vite 5 dev-server advisories (fix needs vite 6+ and @vitejs/plugin-vue 5+), and glob/minimatch pinned by js-beautify inside @vue/test-utils
 6. **Clickjacking defence**: `frame-ancestors` is ignored in a `<meta>` CSP and GitHub Pages cannot set headers, so add a frame-busting check (or front the site with a header-capable CDN)
 
 **Tier 3: High-value, low-cost features**
