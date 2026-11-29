@@ -1,335 +1,187 @@
 import { test, expect } from '@playwright/test';
 import path from 'path';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
+import {
+  actionButton,
+  algorithmRadio,
+  clickAndDownload,
+  downloadBytes,
+  fillPassword,
+  openTool,
+} from './cryptoPage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(__dirname, 'fixtures');
+const TEXT_FILE = path.join(fixturesDir, 'test.txt');
+const CSV_FILE = path.join(fixturesDir, 'test-data.csv');
 
-test.describe('AES File Encryption/Decryption', () => {
-  test('should encrypt a text file', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+function fileInput(page) {
+  return page.locator('input[type="file"]');
+}
 
-    const testFile = path.join(fixturesDir, 'test.txt');
-    const password = 'FilePassword123!';
+/** The v-file-input wrapper: shows the selected file name and size hint. */
+function fileField(page) {
+  return page.locator('.v-file-input');
+}
 
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
+test.describe('AES File Encryption', () => {
+  test('shows the selected file name and size', async ({ page }) => {
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
 
-    await page.waitForTimeout(500);
-
-    // Enter password
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Check that file is ready to encrypt (should show file info)
-    const fileInfo = page.locator('[data-testid="file-info"], .file-name');
-    const fileInfoVisible = await fileInfo.isVisible().catch(() => false);
-
-    if (fileInfoVisible) {
-      const infoText = await fileInfo.textContent();
-      expect(infoText).toContain('test.txt');
-    }
+    await expect(fileField(page)).toContainText('test.txt');
+    await expect(fileField(page)).toContainText('File size: 95 Bytes');
   });
 
-  test('should encrypt CSV file and show preview', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('previews an uploaded CSV file before encryption', async ({ page }) => {
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles(CSV_FILE);
 
-    const csvFile = path.join(fixturesDir, 'test-data.csv');
-    const password = 'CSVPassword456!';
-
-    // Upload CSV file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(csvFile);
-
-    await page.waitForTimeout(500);
-
-    // Enter password
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Check if preview appears for CSV
-    const preview = page.locator('[data-testid="file-preview"], .preview-content');
-    const previewVisible = await preview.isVisible().catch(() => false);
-
-    // CSV preview is optional, but should show if available
-    if (previewVisible) {
-      const previewText = await preview.textContent();
-      expect(previewText).toContain('Name');
-    }
+    const preview = page.getByText('CSV Preview');
+    await expect(preview).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'John Doe' })).toBeVisible();
   });
 
-  test('should trigger download when encrypt button clicked', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const testFile = path.join(fixturesDir, 'test.txt');
+  test('downloads an .aes file that decrypts back to the original', async ({ page }) => {
     const password = 'DownloadTest123!';
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
+    await fillPassword(page, password);
 
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
+    const download = await clickAndDownload(page, 'Encrypt');
+    expect(download.suggestedFilename()).toBe('test.txt.aes');
+    const encrypted = await downloadBytes(download);
+    expect(encrypted.subarray(0, 4).toString('latin1')).toBe('AES\x02');
 
-    await page.waitForTimeout(500);
+    await openTool(page, 'decrypt');
+    await fileInput(page).setInputFiles({ name: 'test.txt.aes', mimeType: 'application/octet-stream', buffer: encrypted });
+    await expect(algorithmRadio(page, 'jsAesCrypt')).toBeChecked();
+    await fillPassword(page, password);
+    await actionButton(page, 'Decrypt').click();
 
-    // Enter password
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill(password);
+    await expect(page.getByTestId('file-preview').locator('textarea'))
+      .toHaveValue(readFileSync(TEXT_FILE, 'utf8'), { timeout: 10000 });
+  });
 
-    await page.waitForTimeout(500);
+  test('marks a mismatched confirmation and keeps Encrypt disabled', async ({ page }) => {
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
 
-    // Confirm password
-    const passwordConfirm = page.locator('input[type="password"]').last();
-    await passwordConfirm.fill(password);
+    const fields = page.locator('input[type="password"]');
+    await fields.first().fill('Password123!');
+    await fields.nth(1).fill('DifferentPassword!');
 
-    await page.waitForTimeout(500);
+    await expect(page.locator('.v-input--error').filter({ hasText: 'Confirm Password' })).toBeVisible();
+    await expect(actionButton(page, 'Encrypt')).toBeDisabled();
 
-    // Find and click encrypt button
-    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
+    await fields.nth(1).fill('Password123!');
+    await expect(actionButton(page, 'Encrypt')).toBeEnabled();
+  });
 
-    // Wait for button to be visible
-    await encryptButton.waitFor({ state: 'visible', timeout: 5000 });
+  test('keeps Encrypt disabled without a password', async ({ page }) => {
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
+    await expect(actionButton(page, 'Encrypt')).toBeDisabled();
+  });
 
-    // Wait a bit for button to potentially be enabled
-    await page.waitForTimeout(500);
-
-    // Wait for download
-    const downloadPromise = page.waitForEvent('download', { timeout: 10000 });
-    await encryptButton.click({ force: true });
-
+  test('warns about files above the 50 MB threshold', async ({ page }) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'large-file-'));
     try {
-      const download = await downloadPromise.catch(() => null);
-      if (download) {
-        const filename = download.suggestedFilename();
-        expect(filename).toContain('.aes');
-      }
-    } catch {
-      // Download might not trigger in test environment, that's ok
+      const largeFile = path.join(dir, 'large.bin');
+      writeFileSync(largeFile, Buffer.alloc(51 * 1024 * 1024));
+
+      await openTool(page, 'encrypt');
+      await fileInput(page).setInputFiles(largeFile);
+
+      await expect(page.locator('.v-alert').filter({ hasText: /large/i })).toBeVisible();
+      await expect(fileField(page)).toContainText('File size: 51 MB');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test('should validate password confirmation', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('clearing the file selection disables Encrypt again', async ({ page }) => {
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
+    await fillPassword(page, 'Password123!');
+    await expect(actionButton(page, 'Encrypt')).toBeEnabled();
 
-    const testFile = path.join(fixturesDir, 'test.txt');
+    await fileField(page).getByRole('button', { name: /clear/i }).click();
 
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Enter mismatched passwords
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill('Password123!');
-    await passwordInputs.last().fill('DifferentPassword!');
-
-    await page.waitForTimeout(500);
-
-    // Look for validation error
-    const errorMessage = page.locator('[role="alert"], .error-message');
-    const errorVisible = await errorMessage.isVisible().catch(() => false);
-
-    // Or check if encrypt button is disabled
-    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
-    const isDisabled = await encryptButton.isDisabled();
-
-    expect(errorVisible || isDisabled).toBeTruthy();
+    await expect(fileField(page)).not.toContainText('test.txt');
+    await expect(actionButton(page, 'Encrypt')).toBeDisabled();
   });
 
-  test('should prevent encryption with empty password', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('keeps punctuation and spaces in the downloaded file name', async ({ page }) => {
+    const name = 'report (final) #1 & notes.txt';
+    await openTool(page, 'encrypt');
+    await fileInput(page).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('special') });
+    await fillPassword(page, 'SpecialChars123!');
 
-    const testFile = path.join(fixturesDir, 'test.txt');
-
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Don't enter password
-
-    // Find encrypt button
-    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
-    const isDisabled = await encryptButton.isDisabled();
-
-    // Button should be disabled without password
-    expect(isDisabled).toBeTruthy();
+    const download = await clickAndDownload(page, 'Encrypt');
+    expect(download.suggestedFilename()).toBe(`${name}.aes`);
   });
 
-  test('should show file size warning for large files', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('passes non-ASCII file names to the download unchanged', async ({ page }) => {
+    // Headless Chromium reports any non-ASCII blob download as "download"
+    // (even for a bare <a download>), so check what the app hands the browser
+    const name = 'résumé 中文.txt';
+    await openTool(page, 'encrypt');
+    await page.evaluate(() => {
+      window.__downloadNames = [];
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        window.__downloadNames.push(this.download);
+        return click.call(this);
+      };
+    });
+    await fileInput(page).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('unicode') });
+    await fillPassword(page, 'Unicode123!');
 
-    const testFile = path.join(fixturesDir, 'test.txt');
-
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Check if file size is displayed
-    const fileSize = page.locator('[data-testid="file-size"], .file-size');
-    const fileSizeVisible = await fileSize.isVisible().catch(() => false);
-
-    if (fileSizeVisible) {
-      const sizeText = await fileSize.textContent();
-      expect(sizeText).toMatch(/bytes|KB|MB/);
-    }
-  });
-
-  test('should clear file selection when clear button clicked', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const testFile = path.join(fixturesDir, 'test.txt');
-
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Find and click clear button
-    const clearButton = page.locator('button:has-text("Clear")').first();
-    const clearVisible = await clearButton.isVisible().catch(() => false);
-
-    if (clearVisible) {
-      await clearButton.click();
-
-      // File should be cleared
-      const fileInfo = page.locator('[data-testid="file-info"], .file-name');
-      const fileInfoVisible = await fileInfo.isVisible().catch(() => false);
-      expect(!fileInfoVisible).toBeTruthy();
-    }
-  });
-
-  test('should handle file with special characters in name', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const testFile = path.join(fixturesDir, 'test.txt');
-    const password = 'SpecialChars123!';
-
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Enter password
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Confirm password
-    const passwordConfirm = page.locator('input[type="password"]').last();
-    await passwordConfirm.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Should handle file normally - check for encrypt button being enabled
-    const encryptButton = page.getByRole('button', { name: 'Encrypt', exact: true });
-    const isDisabled = await encryptButton.isDisabled().catch(() => true);
-    expect(!isDisabled).toBeTruthy();
+    await clickAndDownload(page, 'Encrypt');
+    expect(await page.evaluate(() => window.__downloadNames)).toEqual([`${name}.aes`]);
   });
 });
 
 test.describe('AES File Decryption', () => {
-  test('should show error when trying to decrypt non-encrypted file', async ({ page }) => {
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
+  test('shows an invalid-format error for a file that is not encrypted', async ({ page }) => {
+    await openTool(page, 'decrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
+    await selectAes(page);
+    await fillPassword(page, 'SomePassword123!');
+    await actionButton(page, 'Decrypt').click();
 
-    const testFile = path.join(fixturesDir, 'test.txt');
-    const password = 'SomePassword123!';
-
-    // Try to upload plain text file as encrypted
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Enter password
-    const passwordInput = page.locator('input[type="password"]');
-    await passwordInput.fill(password);
-
-    await page.waitForTimeout(500);
-
-    // Should show error or prevent decryption
-    const errorElement = page.locator('[role="alert"]').first();
-    const errorVisible = await errorElement.isVisible().catch(() => false);
-
-    // Error might not appear until decrypt button is clicked
-    const decryptButton = page.getByRole('button', { name: 'Decrypt', exact: true });
-    if (await decryptButton.isVisible()) {
-      await decryptButton.click();
-      await page.waitForTimeout(1000);
-
-      const hasError = await errorElement.isVisible().catch(() => false);
-      expect(hasError).toBeTruthy();
-    }
+    await expect(page.getByText('Decryption Failed', { exact: true })).toBeVisible({ timeout: 10000 });
   });
 
-  test('should prevent decryption without password', async ({ page }) => {
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
-
-    const testFile = path.join(fixturesDir, 'test.txt');
-
-    // Upload file
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles(testFile);
-
-    await page.waitForTimeout(500);
-
-    // Don't enter password
-
-    // Find decrypt button
-    const decryptButton = page.getByRole('button', { name: 'Decrypt', exact: true });
-    const isDisabled = await decryptButton.isDisabled();
-
-    // Button should be disabled without password
-    expect(isDisabled).toBeTruthy();
+  test('keeps Decrypt disabled without a password', async ({ page }) => {
+    await openTool(page, 'decrypt');
+    await fileInput(page).setInputFiles(TEXT_FILE);
+    await expect(actionButton(page, 'Decrypt')).toBeDisabled();
   });
 
-  test('should accept all three encrypted file extensions', async ({ page }) => {
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
-
-    const fileInput = page.locator('input[type="file"]');
-    const accept = await fileInput.getAttribute('accept');
-
-    expect(accept).toContain('.aes');
-    expect(accept).toContain('.enc');
-    expect(accept).toContain('.age');
+  test('accepts every supported encrypted file extension', async ({ page }) => {
+    await openTool(page, 'decrypt');
+    const accept = (await fileInput(page).getAttribute('accept')).split(',').map((s) => s.trim());
+    expect(accept).toEqual(expect.arrayContaining(['.aes', '.enc', '.age', '.gpg', '.pgp', '.asc']));
   });
 
-  test('should auto-select WebCrypto algorithm for .enc files', async ({ page }) => {
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
-
-    // Upload a .enc file (content is irrelevant for algorithm detection)
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles({
+  test('auto-selects WebCrypto for .enc files', async ({ page }) => {
+    await openTool(page, 'decrypt');
+    await fileInput(page).setInputFiles({
       name: 'document.enc',
       mimeType: 'application/octet-stream',
-      buffer: Buffer.from([1, 2, 3, 4])
+      buffer: Buffer.from([1, 2, 3, 4]),
     });
-
-    await page.waitForTimeout(500);
-
-    const webCryptoRadio = page.locator('input[type="radio"][value="webCrypto"]');
-    await expect(webCryptoRadio).toBeChecked();
+    await expect(algorithmRadio(page, 'webCrypto')).toBeChecked();
   });
 });
+
+async function selectAes(page) {
+  const radio = algorithmRadio(page, 'jsAesCrypt');
+  await radio.check({ force: true });
+  await expect(radio).toBeChecked();
+}

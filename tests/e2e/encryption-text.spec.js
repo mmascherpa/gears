@@ -1,255 +1,89 @@
 import { test, expect } from '@playwright/test';
+import {
+  encryptedTextInput,
+  fillPassword,
+  openTool,
+  outputText,
+  plainTextInput,
+} from './cryptoPage.js';
+
+// AES Crypt files start with "AES\x02" -> Base64 "QUVTAg"
+const AES_BASE64 = /^QUVTAg[A-Za-z0-9+/]*=*$/;
+
+/** Encrypts text with the default algorithm (AES) and returns the Base64 output. */
+async function encryptText(page, plain, password) {
+  await openTool(page, 'encrypt');
+  await fillPassword(page, password);
+  await plainTextInput(page).fill(plain);
+  await expect(outputText(page)).toHaveValue(AES_BASE64, { timeout: 10000 });
+  return outputText(page).inputValue();
+}
+
+/**
+ * Pastes ciphertext into the Decrypt page. The password goes in first:
+ * only ciphertext edits trigger (debounced) decryption.
+ */
+async function decryptText(page, ciphertext, password) {
+  await openTool(page, 'decrypt');
+  await fillPassword(page, password);
+  await encryptedTextInput(page).fill(ciphertext);
+}
 
 test.describe('AES Text Encryption/Decryption', () => {
-  test('should encrypt plain text with password', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const plainText = 'Secret message';
-    const password = 'MySecurePassword123!';
-
-    // Clear default content and enter plain text
-    const textInput = page.locator('textarea').first();
-    await textInput.clear();
-    await textInput.fill(plainText);
-
-    // Enter password (first field) and confirmation (second field)
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(password);
-    await passwordInputs.last().fill(password);
-
-    // Wait for auto-encryption (debounced at 800ms, plus worker processing)
-    await page.waitForTimeout(2500);
-
-    // Get encrypted output
-    const output = page.locator('[data-testid="output-text"]').last();
-    const encrypted = await output.locator('textarea').inputValue();
-
-    expect(encrypted).toBeTruthy();
-    expect(encrypted).not.toBe(plainText);
-    // AES encrypted output should be Base64, containing alphanumeric + /+=
-    expect(encrypted).toMatch(/^[A-Za-z0-9+/=]+$/);
+  test('encrypts plain text to Base64 AES Crypt output', async ({ page }) => {
+    const encrypted = await encryptText(page, 'Secret message', 'MySecurePassword123!');
+    expect(Buffer.from(encrypted, 'base64').subarray(0, 4).toString('latin1')).toBe('AES\x02');
   });
 
-  test.skip('should decrypt Base64 encrypted text with correct password', async ({ page }) => {
-    // SKIPPED: AES decryption after page navigation has timing issues with Vue reactivity
-    // The Web Worker-based decryption with 800ms debounce doesn't reliably trigger after
-    // cross-page navigation in Playwright tests. This edge-case workflow (encrypt on one
-    // page, navigate, then decrypt on another) is not typical user behavior. Single-page
-    // AES encryption/decryption tests provide adequate coverage.
-    const plainText = 'Decrypt me!';
-    const password = 'TestPassword456!';
-
-    // First encrypt text
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const textInput = page.locator('textarea').first();
-    await textInput.fill(plainText);
-
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(password);
-    await passwordInputs.last().fill(password);
-
-    await page.waitForTimeout(2500);
-
-    const encryptOutput = page.locator('[data-testid="output-text"]').last();
-    const encrypted = await encryptOutput.locator('textarea').inputValue();
-
-    expect(encrypted).toBeTruthy();
-
-    // Now decrypt it
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
-
-    // Wait for Vue app to fully mount
-    await page.waitForTimeout(500);
-
-    // Wait for page to be ready
-    await page.locator('[data-testid="page-title"]').waitFor({ state: 'visible' });
-
-    const decryptInput = page.locator('textarea').first();
-    await decryptInput.waitFor({ state: 'visible' });
-    await decryptInput.waitFor({ state: 'attached' });
-
-    // Ensure element is ready by clicking and waiting
-    await decryptInput.click();
-    await page.waitForTimeout(100);
-
-    // Now use fill which should work on a fresh page
-    await decryptInput.fill(encrypted);
-
-    // Wait for Vue to register the encrypted text
-    await page.waitForTimeout(300);
-
-    const decryptPassword = page.locator('input[type="password"]').first();
-    await decryptPassword.fill(password);
-
-    // Wait for debounced decryption (800ms debounce + worker processing)
-    await page.waitForTimeout(3000);
-
-    // Wait for decryption to complete and output to appear
-    await page.waitForFunction(
-      (expectedText) => {
-        const textareas = Array.from(document.querySelectorAll('textarea[readonly]'));
-        return textareas.some(ta => ta.value.includes(expectedText.substring(0, 5)));
-      },
-      plainText,
-      { timeout: 10000 }
-    );
-
-    const decryptOutput = page.locator('[data-testid="output-text"]').last();
-    const decrypted = await decryptOutput.locator('textarea').inputValue();
-
-    expect(decrypted).toBe(plainText);
+  test('decrypts Base64 encrypted text with the correct password', async ({ page }) => {
+    const encrypted = await encryptText(page, 'Decrypt me!', 'TestPassword456!');
+    await decryptText(page, encrypted, 'TestPassword456!');
+    await expect(outputText(page)).toHaveValue('Decrypt me!', { timeout: 10000 });
   });
 
-  test('should show error with incorrect password', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('shows an incorrect-password error with the wrong password', async ({ page }) => {
+    const encrypted = await encryptText(page, 'Secret data', 'CorrectPassword123');
+    await decryptText(page, encrypted, 'WrongPassword');
 
-    const plainText = 'Secret data';
-    const password = 'CorrectPassword123';
-
-    const textInput = page.locator('textarea').first();
-    await textInput.clear();
-    await textInput.fill(plainText);
-
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(password);
-    await passwordInputs.last().fill(password);
-
-    await page.waitForTimeout(2500);
-
-    // Output textarea is the second textarea on the encryption page
-    const outputTextarea = page.locator('textarea').nth(1);
-    await outputTextarea.waitFor({ state: 'visible', timeout: 10000 });
-    const encrypted = await outputTextarea.inputValue();
-
-    // Try to decrypt with wrong password
-    await page.goto('/#/decrypt');
-    await page.waitForLoadState('networkidle');
-
-    const decryptInput = page.locator('textarea').first();
-    await decryptInput.clear();
-    await decryptInput.fill(encrypted);
-
-    const decryptPassword = page.locator('input[type="password"]').first();
-    await decryptPassword.fill('WrongPassword');
-
-    await page.waitForTimeout(2500);
-
-    // Check for error message
-    const errorElement = page.locator('[role="alert"]').first();
-    try {
-      await errorElement.waitFor({ state: 'visible', timeout: 2000 });
-      const errorText = await errorElement.textContent();
-      expect(errorText).toBeTruthy();
-    } catch {
-      // If no error alert, output should be error message
-      const decryptOutput = page.locator('[data-testid="output-text"]');
-      const outputText = await decryptOutput.textContent();
-      // Should either have error alert or invalid output
-      expect(outputText === '' || errorElement).toBeTruthy();
-    }
+    await expect(page.getByText('Decryption Failed', { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('status').filter({ hasText: /incorrect password/i })).toBeVisible();
+    await expect(outputText(page)).toHaveValue('');
   });
 
-  test('should require password field to be filled', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('does not encrypt until a password is entered', async ({ page }) => {
+    await openTool(page, 'encrypt');
+    await plainTextInput(page).fill('Test message');
 
-    const plainText = 'Test message';
-    const textInput = page.locator('textarea').first();
-    await textInput.clear();
-    await textInput.fill(plainText);
+    // Negative check: give the 800 ms debounce and the worker time to (not) run
+    await page.waitForTimeout(2000); // e2e-guard-allow: negative assertion needs the debounce window to pass
+    await expect(outputText(page)).toHaveValue('');
 
-    // Don't fill password field
-    await page.waitForTimeout(500);
-
-    // Check output should be empty or error
-    // Output textarea is the second textarea on the encryption page
-    const outputTextarea = page.locator('textarea').nth(1);
-    await outputTextarea.waitFor({ state: 'visible', timeout: 10000 });
-    const encrypted = await outputTextarea.inputValue();
-
-    // Without password, should not produce encrypted output
-    expect(!encrypted || encrypted === '' || encrypted === plainText).toBeTruthy();
+    // Positive control: the same input encrypts once the password is set
+    await fillPassword(page, 'NowWithPassword123!');
+    await expect(outputText(page)).toHaveValue(AES_BASE64, { timeout: 10000 });
   });
 
-  test('should handle long passwords', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const plainText = 'Message';
-    const longPassword = 'a'.repeat(200); // Very long password
-
-    const textInput = page.locator('textarea').first();
-    await textInput.clear();
-    await textInput.fill(plainText);
-
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(longPassword);
-    await passwordInputs.last().fill(longPassword);
-
-    await page.waitForTimeout(2500);
-
-    // Output textarea is the second textarea on the encryption page
-    const outputTextarea = page.locator('textarea').nth(1);
-    await outputTextarea.waitFor({ state: 'visible', timeout: 10000 });
-    const encrypted = await outputTextarea.inputValue();
-
-    expect(encrypted).toBeTruthy();
-    expect(encrypted).toMatch(/^[A-Za-z0-9+/=]+$/);
+  test('handles long passwords', async ({ page }) => {
+    const longPassword = 'a'.repeat(200);
+    const encrypted = await encryptText(page, 'Message', longPassword);
+    await decryptText(page, encrypted, longPassword);
+    await expect(outputText(page)).toHaveValue('Message', { timeout: 10000 });
   });
 
-  test('should handle special characters in plaintext', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
-
-    const plainText = '!@#$%^&*() \n\t 中文 العربية 🔒';
-    const password = 'Password123!';
-
-    const textInput = page.locator('textarea').first();
-    await textInput.clear();
-    await textInput.fill(plainText);
-
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.first().fill(password);
-    await passwordInputs.last().fill(password);
-
-    await page.waitForTimeout(2500);
-
-    // Output textarea is the second textarea on the encryption page
-    const outputTextarea = page.locator('textarea').nth(1);
-    await outputTextarea.waitFor({ state: 'visible', timeout: 10000 });
-    const encrypted = await outputTextarea.inputValue();
-
-    expect(encrypted).toBeTruthy();
-    expect(encrypted).not.toBe(plainText);
+  test('round-trips special characters and Unicode exactly', async ({ page }) => {
+    const plain = '!@#$%^&*() \n\t 中文 العربية 🔒';
+    const encrypted = await encryptText(page, plain, 'Password123!');
+    await decryptText(page, encrypted, 'Password123!');
+    await expect(outputText(page)).toHaveValue(plain, { timeout: 10000 });
   });
 
-  test('should clear both inputs when reset button clicked', async ({ page }) => {
-    await page.goto('/#/encrypt');
-    await page.waitForLoadState('networkidle');
+  test('Clear text empties the input and output but keeps the password', async ({ page }) => {
+    await encryptText(page, 'Test data', 'Password123!');
 
-    const textInput = page.locator('textarea').first();
-    await textInput.fill('Test data');
+    await page.getByRole('button', { name: 'Clear text' }).click();
 
-    const passwordInput = page.locator('input[type="password"]').first();
-    await passwordInput.fill('Password123');
-
-    await page.waitForTimeout(500);
-
-    // Look for reset/clear button
-    const clearButton = page.locator('button:has-text("Clear")').first();
-    if (await clearButton.isVisible()) {
-      await clearButton.click();
-
-      const clearedText = await textInput.inputValue();
-      const clearedPassword = await passwordInput.inputValue();
-
-      expect(clearedText === '' || clearedText === null).toBeTruthy();
-      expect(clearedPassword === '' || clearedPassword === null).toBeTruthy();
-    }
+    await expect(plainTextInput(page)).toHaveValue('');
+    await expect(outputText(page)).toHaveValue('');
+    await expect(page.locator('input[type="password"]').first()).toHaveValue('Password123!');
   });
 });
