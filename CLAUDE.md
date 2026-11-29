@@ -109,7 +109,7 @@ import { hashText, parseChecksumList, formatChecksumList } from '@/utils/hashing
 ```
 
 ### Reusable UI pieces
-- `CopyButton` - icon button + tooltip that copies a value (emits `copied`/`error` for the snackbar)
+- `CopyButton` - icon button + tooltip that copies a text value (emits `copied`/`error` for the snackbar). Props: `label`, `icon`, `size`, `variant`, `iconSize`, `disabled`; the v-btn is the root, so `class`, `flat`, `data-testid` and `v-show` work. Configurations matching each remaining hand-built copy button are pinned in `tests/unit/components/CopyButton.spec.js`
 - `HashResultList` - algorithm label, monospace digest, match/mismatch mark, copy button per row
 - `FileUpload` with `multiple` - v-model becomes an array; files over the size limit are left out and named in the error
 

@@ -1,35 +1,44 @@
 <template>
-  <v-tooltip :text="label" location="top">
-    <template v-slot:activator="{ props: tooltipProps }">
-      <v-btn
-        v-bind="tooltipProps"
-        icon
-        :size="size"
-        variant="text"
-        :disabled="!text"
-        :aria-label="label"
-        :data-testid="testId"
-        @click="handleCopy">
-        <v-icon icon="mdi-content-copy" :size="iconSize"></v-icon>
-      </v-btn>
-    </template>
-  </v-tooltip>
+  <v-btn
+    icon
+    :size="size"
+    :variant="variant"
+    :disabled="disabled || !text"
+    :aria-label="label"
+    @click="handleCopy">
+    <v-icon :icon="icon" :size="iconSize"></v-icon>
+    <v-tooltip activator="parent" location="top">{{ label }}</v-tooltip>
+  </v-btn>
 </template>
 
 <script>
 /**
  * CopyButton Component
  *
- * Icon button with tooltip that copies a value to the clipboard via useClipboard.
- * The parent decides how to report the outcome (normally the shared snackbar).
+ * Icon button with tooltip that copies a text value to the clipboard via useClipboard.
+ * The parent decides how to report the outcome (normally the shared snackbar): the
+ * events carry useClipboard's standard messages, which the parent may replace.
+ *
+ * The button is the root element, so attributes the caller adds (class, flat, color,
+ * data-testid, ...) reach the v-btn, and v-show works.
  *
  * @component
  * @example
+ * <!-- Compact, in a list row (File Hash, password entries, TOTP) -->
  * <CopyButton
  *   :text="hash"
  *   label="Copy SHA-256"
  *   @copied="(msg) => showSnackbar(msg, 'success')"
  *   @error="(msg) => showSnackbar(msg, 'error')" />
+ *
+ * @example
+ * <!-- Full size, next to a text field (Password Generator, TextInputWithActions) -->
+ * <CopyButton :text="password" size="default" variant="elevated" flat icon-size="default" />
+ *
+ * @example
+ * <!-- Another icon, custom message -->
+ * <CopyButton :text="entry.username" icon="mdi-account" label="Copy username"
+ *   @copied="emit('copy-success', 'Username copied')" />
  */
 import { useClipboard } from '@/composables/useClipboard';
 
@@ -51,6 +60,13 @@ export default {
       default: 'Copy to clipboard'
     },
     /**
+     * Icon name
+     */
+    icon: {
+      type: String,
+      default: 'mdi-content-copy'
+    },
+    /**
      * Button size (x-small, small, default, large)
      */
     size: {
@@ -58,18 +74,25 @@ export default {
       default: 'small'
     },
     /**
-     * Icon size in pixels
+     * Button variant (text, flat, elevated, tonal, outlined, plain)
+     */
+    variant: {
+      type: String,
+      default: 'text'
+    },
+    /**
+     * Icon size in pixels, or a Vuetify size name such as 'default'
      */
     iconSize: {
       type: [String, Number],
       default: 18
     },
     /**
-     * data-testid for E2E tests
+     * Disable the button even when there is text (e.g. while a value is being generated)
      */
-    testId: {
-      type: String,
-      default: undefined
+    disabled: {
+      type: Boolean,
+      default: false
     }
   },
   emits: ['copied', 'error'],
