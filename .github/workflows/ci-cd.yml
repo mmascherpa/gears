@@ -90,7 +90,9 @@ jobs:
 
   # Stage 3: E2E tests (all events). Blocking: a failure stops the deploy.
   e2e-tests:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.56 cannot install browsers on ubuntu-latest (26.04).
+    # Unpin after upgrading @playwright/test to a release that supports it.
+    runs-on: ubuntu-24.04
 
     needs: build
 
