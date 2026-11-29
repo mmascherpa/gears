@@ -109,6 +109,27 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # Real CLI tools for tests/e2e/cli-interop.spec.js. That spec FAILS in CI
+      # when a tool is missing, so a broken install cannot pass silently.
+      - name: Set up Python (pyAesCrypt)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install interop CLI tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age gnupg
+          pip install pyAesCrypt==6.1.1
+          {
+            echo "### Interop tool versions"
+            echo '```'
+            age --version | sed 's/^/age /'
+            gpg --version | head -1
+            python3 -c 'import importlib.metadata as m; print("pyAesCrypt " + m.version("pyAesCrypt"))'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build for testing
         run: npm run build
 

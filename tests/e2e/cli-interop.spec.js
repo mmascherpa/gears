@@ -1,0 +1,112 @@
+/**
+ * Interop with the real CLI tools, in both directions, through the real UI,
+ * workers and download path:
+ *
+ *   app encrypts  → real tool decrypts → bytes must match
+ *   real tool encrypts → app decrypts  → bytes must match
+ *
+ * Tools: age (age -p), gpg (gpg -c / gpg -d), pyAesCrypt (AES Crypt format v2).
+ * Locally, a missing tool skips its tests; in CI (process.env.CI) a missing
+ * tool fails the run, so CI cannot go green without the real tools.
+ */
+import { test, expect } from '@playwright/test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { age, gpg, pyAesCrypt, skipReasonFor, toolVersion } from '../helpers/cliTools.js';
+import {
+  ALGORITHM_EXTENSIONS,
+  clickAndDownload,
+  downloadBytes,
+  fillPassword,
+  openTool,
+  selectAlgorithm,
+} from './cryptoPage.js';
+
+const PASSPHRASE = 'Interop-Passphrase-42!';
+
+/**
+ * 100 KiB of non-text bytes: large enough to span several age chunks, and
+ * binary so the Decrypt page auto-downloads instead of previewing.
+ */
+const PAYLOAD = Buffer.from(Array.from({ length: 100 * 1024 }, (_, i) => (i * 131 + 17) % 256));
+
+const TOOLS = [
+  { tool: 'age', algorithm: 'age', cli: age },
+  { tool: 'gpg', algorithm: 'openpgp', cli: gpg },
+  { tool: 'pyAesCrypt', algorithm: 'jsAesCrypt', cli: pyAesCrypt },
+];
+
+for (const { tool, algorithm, cli } of TOOLS) {
+  test.describe(`${tool} ⇄ app (${algorithm})`, () => {
+    const skipReason = skipReasonFor(tool);
+    test.skip(skipReason !== null, skipReason ?? '');
+
+    let workDir;
+    test.beforeAll(() => {
+      console.log(`[interop] ${tool}: ${toolVersion(tool)}`);
+    });
+    test.beforeEach(() => {
+      workDir = mkdtempSync(path.join(tmpdir(), `interop-${tool}-`));
+    });
+    test.afterEach(() => {
+      rmSync(workDir, { recursive: true, force: true });
+    });
+
+    test(`file encrypted in the app decrypts with ${tool}`, async ({ page }) => {
+      await openTool(page, 'encrypt');
+      await selectAlgorithm(page, algorithm);
+      await page.locator('input[type="file"]').setInputFiles({
+        name: 'payload.bin',
+        mimeType: 'application/octet-stream',
+        buffer: PAYLOAD,
+      });
+      await fillPassword(page, PASSPHRASE);
+
+      const download = await clickAndDownload(page, 'Encrypt');
+      expect(download.suggestedFilename()).toBe(`payload.bin${ALGORITHM_EXTENSIONS[algorithm]}`);
+
+      const encrypted = path.join(workDir, download.suggestedFilename());
+      writeFileSync(encrypted, await downloadBytes(download));
+      const decrypted = path.join(workDir, 'decrypted.bin');
+      cli.decrypt(encrypted, decrypted, PASSPHRASE);
+
+      expect(readFileSync(decrypted).equals(PAYLOAD)).toBe(true);
+    });
+
+    test(`file encrypted with ${tool} decrypts in the app`, async ({ page }) => {
+      const plain = path.join(workDir, 'payload.bin');
+      const encrypted = path.join(workDir, `payload.bin${ALGORITHM_EXTENSIONS[algorithm]}`);
+      writeFileSync(plain, PAYLOAD);
+      cli.encrypt(plain, encrypted, PASSPHRASE);
+
+      await openTool(page, 'decrypt');
+      await page.locator('input[type="file"]').setInputFiles(encrypted);
+      // The extension alone must select the right algorithm
+      await expect(page.locator(`input[type="radio"][value="${algorithm}"]`)).toBeChecked();
+      await fillPassword(page, PASSPHRASE);
+
+      const download = await clickAndDownload(page, 'Decrypt');
+      expect(download.suggestedFilename()).toBe('payload.bin');
+      expect((await downloadBytes(download)).equals(PAYLOAD)).toBe(true);
+    });
+  });
+}
+
+test.describe('GnuPG OCB mode → app', () => {
+  // Committed fixture made with `gpg --force-ocb -c` (see tests/unit/crypto/fixtures/README.md);
+  // needs no tools, and checks the browser build reads OCB like the unit test does
+  test('decrypts a GnuPG OCB-mode file and previews its text', async ({ page }) => {
+    await openTool(page, 'decrypt');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'ocb.txt.gpg',
+      mimeType: 'application/octet-stream',
+      buffer: readFileSync('tests/unit/crypto/fixtures/gpg-ocb.txt.gpg'),
+    });
+    await expect(page.locator('input[type="radio"][value="openpgp"]')).toBeChecked();
+    await fillPassword(page, 'test1234');
+    await page.getByRole('button', { name: 'Decrypt', exact: true }).click();
+
+    await expect(page.getByTestId('file-preview').locator('textarea')).toHaveValue('gpg default-mode fixture\n');
+  });
+});

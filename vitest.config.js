@@ -42,6 +42,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // rage-wasm only declares a browser "module" entry, which Node's resolver
+      // ignores; point tests at the same bundle (WASM is inlined, so it runs in Node)
+      '@kanru/rage-wasm': fileURLToPath(new URL('./node_modules/@kanru/rage-wasm/dist/index.js', import.meta.url)),
     },
   },
   css: {
