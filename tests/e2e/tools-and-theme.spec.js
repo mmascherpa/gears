@@ -288,9 +288,9 @@ test.describe('Password Session Manager', () => {
     await page.getByLabel('Remember password for this session').uncheck();
     await expect(page.getByText('Password remembered for session')).toHaveCount(0);
 
+    // Wait for the Encrypt view to unmount; navigating back before the route
+    // transition finishes keeps the same instance and its typed field value
     await navigateInApp(page, '#/base64-encode');
-    // Wait for the Encrypt page to unmount; otherwise the two hash changes can
-    // land before the route switches and the field keeps its DOM value
     await expect(passwordField(page)).toHaveCount(0);
     await navigateInApp(page, '#/encrypt');
 
