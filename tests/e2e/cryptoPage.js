@@ -1,0 +1,74 @@
+/**
+ * Page helpers for the Encrypt (/#/encrypt) and Decrypt (/#/decrypt) tools.
+ * All helpers assert their own preconditions, so a UI change fails loudly
+ * instead of letting a test continue in the wrong state.
+ */
+import { expect } from '@playwright/test';
+
+export const ALGORITHM_EXTENSIONS = {
+  jsAesCrypt: '.aes',
+  webCrypto: '.enc',
+  age: '.age',
+  openpgp: '.gpg',
+};
+
+/** Opens a crypto tool page and waits for the algorithm selector. */
+export async function openTool(page, tool) {
+  await page.goto(`/#/${tool}`);
+  await expect(algorithmRadio(page, 'jsAesCrypt')).toBeAttached();
+}
+
+export function algorithmRadio(page, algorithm) {
+  return page.locator(`input[type="radio"][value="${algorithm}"]`);
+}
+
+/** Selects an algorithm. The input is visually hidden by Vuetify, hence force. */
+export async function selectAlgorithm(page, algorithm) {
+  const radio = algorithmRadio(page, algorithm);
+  await radio.check({ force: true });
+  await expect(radio).toBeChecked();
+}
+
+/** Fills the password, plus the confirmation field when the page has one. */
+export async function fillPassword(page, password) {
+  const fields = page.locator('input[type="password"]');
+  await expect(fields.first()).toBeVisible();
+  const count = await fields.count();
+  await fields.first().fill(password);
+  if (count > 1) await fields.nth(1).fill(password);
+}
+
+/** The Encrypt/Decrypt submit button (exact name avoids "Learn more" toggles). */
+export function actionButton(page, name) {
+  return page.getByRole('button', { name, exact: true });
+}
+
+/** Clicks the action button and returns the resulting download. */
+export async function clickAndDownload(page, name) {
+  const button = actionButton(page, name);
+  await expect(button).toBeEnabled();
+  const downloadPromise = page.waitForEvent('download', { timeout: 30000 });
+  await button.click();
+  return downloadPromise;
+}
+
+/** Reads a Playwright download fully into a Buffer. */
+export async function downloadBytes(download) {
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+/** The plain-text input on the Encrypt page and its Base64 output. */
+export function plainTextInput(page) {
+  return page.getByTestId('plain-text-input').locator('textarea');
+}
+
+export function outputText(page) {
+  return page.getByTestId('output-text').locator('textarea');
+}
+
+export function encryptedTextInput(page) {
+  return page.getByTestId('encrypted-text-input').locator('textarea');
+}
